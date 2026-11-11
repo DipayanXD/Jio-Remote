@@ -1,0 +1,30 @@
+package `in`.jioremote.core
+
+import kotlinx.coroutines.flow.StateFlow
+
+data class Endpoint(val host: String = "10.0.0.10", val port: Int = 5555) {
+    init {
+        require(host.split('.').let { parts -> parts.size == 4 && parts.all { p ->
+            p.isNotEmpty() && p.all(Char::isDigit) && p.toIntOrNull() in 0..255
+        } }) { "Enter a valid IPv4 address, for example 10.0.0.10." }
+        require(port in 1..65535) { "Port must be between 1 and 65535." }
+    }
+    override fun toString() = "$host:$port"
+}
+
+enum class RemoteCommand(val keyCode: Int) {
+    UP(19), DOWN(20), LEFT(21), RIGHT(22), SELECT(23), HOME(3), BACK(4),
+    VOLUME_UP(24), VOLUME_DOWN(25), PLAY_PAUSE(85)
+}
+
+enum class Phase { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
+data class ConnectionStatus(val phase: Phase = Phase.DISCONNECTED,
+    val message: String = "Connect to your Jio set-top box.", val endpoint: Endpoint? = null)
+
+interface RemoteBackend {
+    val status: StateFlow<ConnectionStatus>
+    suspend fun checkTcp(endpoint: Endpoint): String
+    suspend fun connect(endpoint: Endpoint)
+    suspend fun disconnect()
+    suspend fun send(command: RemoteCommand)
+}
