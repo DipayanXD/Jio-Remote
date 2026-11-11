@@ -1,120 +1,250 @@
 package `in`.jioremote.app.ui
 
+import android.app.Activity
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.VolumeDown
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import `in`.jioremote.core.*
+import `in`.jioremote.core.Phase
+import `in`.jioremote.core.RemoteCommand
 
-@Composable fun RemoteScreen(model: RemoteViewModel) {
+private enum class Sheet { SETTINGS, DEVICES, APPS }
+
+@Composable
+fun RemoteScreen(model: RemoteViewModel) {
     val ui by model.ui.collectAsStateWithLifecycle()
     val status by model.status.collectAsStateWithLifecycle()
-    var diagnostics by rememberSaveable { mutableStateOf(false) }
+    val palette = if (ui.theme == "Light") LightRemotePalette else DarkRemotePalette
     val connected = status.phase == Phase.CONNECTED
     val enabled = connected && !ui.busy
-    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFA9C7FF), background = Color(0xFF101319),
-        surface = Color(0xFF191E27), secondary = Color(0xFF8DDBC5))) {
-        Scaffold { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Jio Remote", style = MaterialTheme.typography.headlineMedium)
-                        Text("YOUR TV. WITHIN REACH.", style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(onClick = { diagnostics = !diagnostics }) {
-                        Icon(Icons.Default.Settings, "Connection settings")
-                    }
-                }
-                Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.size(8.dp).background(if (connected) Color(0xFF8DDBC5) else Color(0xFFFFC785), CircleShape))
-                            Text(when (status.phase) {
-                                Phase.CONNECTED -> "Connected"
-                                Phase.CONNECTING -> "Waiting for ADB"
-                                Phase.ERROR -> "Connection needs attention"
-                                else -> "Not connected"
-                            }, style = MaterialTheme.typography.titleSmall)
+    val input = rememberRemoteInput(enabled, model::send)
+
+    var sheet by rememberSaveable { mutableStateOf<Sheet?>(null) }
+    var powerDialog by rememberSaveable { mutableStateOf(false) }
+
+    val openApps = {
+        sheet = Sheet.APPS
+        model.loadApps()
+    }
+
+    JioRemoteTheme(palette) {
+        SystemBarAppearance(darkTheme = palette.dark)
+        BoxWithConstraints(Modifier.fillMaxSize().background(palette.background)) {
+            val compact = maxHeight < 760.dp
+            val stageWidth = (maxWidth - 40.dp).coerceIn(240.dp, 400.dp)
+            val clickpadSize = minOf(stageWidth, if (compact) 236.dp else 272.dp)
+            val keyHeight = if (compact) 52.dp else 60.dp
+            val trackpadHeight = if (compact) 250.dp else 315.dp
+
+            // A restrained halo keeps the black background from looking flat.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 30.dp)
+                    .size(maxWidth * 0.95f)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                palette.glow.copy(alpha = if (palette.dark) 0.055f else 0.55f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    ),
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                RemoteTopBar(
+                    deviceLabel = "JioAirFiber",
+                    connected = connected,
+                    connecting = status.phase == Phase.CONNECTING,
+                    powerEnabled = enabled,
+                    onSettings = { sheet = Sheet.SETTINGS },
+                    onDeviceClick = { sheet = Sheet.DEVICES },
+                    onPower = { powerDialog = true },
+                )
+                ConnectionStatusSection(
+                    status = status,
+                    busy = ui.busy,
+                    onConnect = model::connect,
+                )
+                Spacer(Modifier.height(10.dp))
+                AnimatedContent(
+                    targetState = ui.layout,
+                    modifier = Modifier.fillMaxWidth(),
+                    transitionSpec = {
+                        val direction = if (targetState == "Touchpad") 1 else -1
+                        (
+                            slideInHorizontally(tween(220)) { it / 8 * direction } + fadeIn(tween(220))
+                            ) togetherWith (
+                            slideOutHorizontally(tween(160)) { -it / 8 * direction } + fadeOut(tween(140))
+                            ) using SizeTransform(clip = false)
+                    },
+                    label = "remote layout",
+                ) { layout ->
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                        if (layout == "Touchpad") {
+                            TouchpadStage(
+                                width = stageWidth,
+                                height = trackpadHeight,
+                                input = input,
+                                onApps = openApps,
+                            )
+                        } else {
+                            ClickpadStage(
+                                size = clickpadSize,
+                                keyHeight = keyHeight,
+                                input = input,
+                                onApps = openApps,
+                            )
                         }
-                        Text(status.message, style = MaterialTheme.typography.bodySmall)
-                        if (!connected && !diagnostics) Button(onClick = model::connect, enabled = !ui.busy,
-                            modifier = Modifier.fillMaxWidth()) { Text("Connect to STB") }
                     }
                 }
-                if (diagnostics) {
-                    Text("Connection diagnostics", style = MaterialTheme.typography.titleLarge)
-                    OutlinedTextField(ui.host, model::editHost, label = { Text("STB IP address") },
-                        singleLine = true, enabled = !ui.busy, modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                    OutlinedTextField(ui.port, model::editPort, label = { Text("ADB port") },
-                        singleLine = true, enabled = !ui.busy, modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = model::checkTcp, enabled = !ui.busy) { Text("Check TCP") }
-                        Button(onClick = model::connect, enabled = !ui.busy) { Text(if (connected) "Reconnect" else "Connect") }
-                    }
-                    OutlinedButton(onClick = model::disconnect, enabled = !ui.busy) { Text("Disconnect") }
-                    Text("Approve JioRemote@Android on the TV. This app uses its own key; your Windows authorization is separate. " +
-                        "TCP reachability alone does not mean ADB is authorized.", style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { diagnostics = false }) { Text("Back to remote") }
-                } else {
-                    Box(Modifier.size(280.dp).background(MaterialTheme.colorScheme.surface, CircleShape)) {
-                        RemoteButton("Up", Icons.Default.KeyboardArrowUp, enabled, { model.send(RemoteCommand.UP) },
-                            Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
-                        RemoteButton("Down", Icons.Default.KeyboardArrowDown, enabled, { model.send(RemoteCommand.DOWN) },
-                            Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
-                        RemoteButton("Left", Icons.Default.KeyboardArrowLeft, enabled, { model.send(RemoteCommand.LEFT) },
-                            Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
-                        RemoteButton("Right", Icons.Default.KeyboardArrowRight, enabled, { model.send(RemoteCommand.RIGHT) },
-                            Modifier.align(Alignment.CenterEnd).padding(end = 12.dp))
-                        FilledTonalButton(onClick = { model.send(RemoteCommand.SELECT) }, enabled = enabled,
-                            modifier = Modifier.align(Alignment.Center).size(84.dp), shape = CircleShape) { Text("OK") }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        RemoteButton("Back", Icons.AutoMirrored.Filled.ArrowBack, enabled, { model.send(RemoteCommand.BACK) })
-                        RemoteButton("Home", Icons.Default.Home, enabled, { model.send(RemoteCommand.HOME) })
-                        RemoteButton("Play / Pause", Icons.Default.PlayArrow, enabled, { model.send(RemoteCommand.PLAY_PAUSE) })
-                    }
-                    Surface(shape = MaterialTheme.shapes.extraLarge) {
-                        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            RemoteButton("Volume down", Icons.AutoMirrored.Filled.VolumeDown, enabled, { model.send(RemoteCommand.VOLUME_DOWN) })
-                            Text("VOLUME", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.labelMedium)
-                            RemoteButton("Volume up", Icons.AutoMirrored.Filled.VolumeUp, enabled, { model.send(RemoteCommand.VOLUME_UP) })
-                        }
-                    }
-                    Text(ui.lastCommand.ifBlank { "JioAirFiber • Direct ADB" }, style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (ui.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (ui.diagnostic.isNotBlank()) Text(ui.diagnostic, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(14.dp))
+                LayoutToggle(layout = ui.layout, onChange = model::setLayout)
+                Spacer(Modifier.height(8.dp))
+                FeedbackLine(
+                    text = ui.lastCommand,
+                    busy = ui.busy,
+                    hint = if (ui.layout == "Touchpad") {
+                        "Swipe to navigate · Tap to select"
+                    } else {
+                        "Click the pad edge to navigate · Tap center to select"
+                    },
+                )
+                Spacer(Modifier.height(6.dp))
             }
+        }
+
+        when (sheet) {
+            Sheet.SETTINGS -> JioBottomSheet(onDismiss = { sheet = null }) {
+                SettingsSheet(ui = ui, status = status, model = model, close = { sheet = null })
+            }
+            Sheet.DEVICES -> JioBottomSheet(onDismiss = { sheet = null }) {
+                DevicesSheet(
+                    ui = ui,
+                    status = status,
+                    model = model,
+                    onConnectByIp = { sheet = Sheet.SETTINGS },
+                )
+            }
+            Sheet.APPS -> JioBottomSheet(onDismiss = { sheet = null }) {
+                AppsSheet(ui = ui, enabled = enabled, model = model, onClose = { sheet = null })
+            }
+            null -> Unit
+        }
+
+        if (powerDialog) {
+            PowerDialog(
+                enabled = enabled,
+                onDismiss = { powerDialog = false },
+                onConfirm = {
+                    powerDialog = false
+                    input.key(RemoteCommand.POWER)
+                },
+            )
         }
     }
 }
 
-@Composable private fun RemoteButton(label: String, icon: ImageVector, enabled: Boolean,
-    onClick: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(onClick, modifier.size(64.dp), enabled = enabled) {
-        Icon(icon, label, Modifier.size(32.dp))
+@Composable
+private fun ClickpadStage(
+    size: Dp,
+    keyHeight: Dp,
+    input: RemoteInputController,
+    onApps: () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
+    ) {
+        Clickpad(size = size, input = input)
+        ClickpadControls(
+            width = size,
+            keyHeight = keyHeight,
+            input = input,
+            onApps = onApps,
+        )
+    }
+}
+
+@Composable
+private fun TouchpadStage(
+    width: Dp,
+    height: Dp,
+    input: RemoteInputController,
+    onApps: () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+    ) {
+        Touchpad(
+            input = input,
+            modifier = Modifier.width(width).height(height),
+        )
+        TouchpadControls(
+            width = width,
+            input = input,
+            onApps = onApps,
+        )
+    }
+}
+
+@Composable
+private fun SystemBarAppearance(darkTheme: Boolean) {
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !darkTheme
+                isAppearanceLightNavigationBars = !darkTheme
+            }
+        }
     }
 }

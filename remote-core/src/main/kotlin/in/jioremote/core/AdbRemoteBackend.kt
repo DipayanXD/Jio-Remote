@@ -69,6 +69,27 @@ class AdbRemoteBackend(private val identity: IdentityProvider) : RemoteBackend {
         }
     }
 
+    override suspend fun listApps(): List<TvApp> = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            check(status.value.phase == Phase.CONNECTED) { "Connect to load TV apps." }
+            val response = checkNotNull(client).shell(
+                "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER")
+            check(response.exitCode == 0) { "This STB cannot list TV apps: ${response.allOutput.take(200)}" }
+            TvApp.parse(response.output)
+        }
+    }
+
+    override suspend fun launchApp(app: TvApp) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            check(status.value.phase == Phase.CONNECTED) { "Connect before opening an app." }
+            // TvApp validates shell-safe component characters. Only components returned by the STB are offered.
+            val response = checkNotNull(client).shell("am start -n '${app.component}'")
+            check(response.exitCode == 0 && !response.allOutput.contains("Error", ignoreCase = true)) {
+                "Could not open ${app.name}: ${response.allOutput.take(200)}"
+            }
+        }
+    }
+
     private fun closeClient() { runCatching { client?.close() }; client = null }
 }
 

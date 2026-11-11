@@ -14,7 +14,8 @@ data class Endpoint(val host: String = "10.0.0.10", val port: Int = 5555) {
 
 enum class RemoteCommand(val keyCode: Int) {
     UP(19), DOWN(20), LEFT(21), RIGHT(22), SELECT(23), HOME(3), BACK(4),
-    VOLUME_UP(24), VOLUME_DOWN(25), PLAY_PAUSE(85)
+    VOLUME_UP(24), VOLUME_DOWN(25), PLAY_PAUSE(85), POWER(26),
+    MEDIA_PREVIOUS(88), MEDIA_NEXT(87)
 }
 
 enum class Phase { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
@@ -27,4 +28,6 @@ interface RemoteBackend {
     suspend fun connect(endpoint: Endpoint)
     suspend fun disconnect()
     suspend fun send(command: RemoteCommand)
+    suspend fun listApps(): List<TvApp>
+    suspend fun launchApp(app: TvApp)
 }
