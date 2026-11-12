@@ -17,13 +17,15 @@ Version 0.3.0 adds automatic discovery, bounded reconnection, a resume health ch
 
 Two remote styles are available and both are saved across restarts:
 
-- **Clickpad** (reference-inspired circular pad): tap the ring's top/bottom/left/right zones to navigate, tap the large center for OK, or swipe on the center. Below it are Back, Home, Play/Pause, Apps and a vertical volume rocker.
-- **Touchpad** (media remote): a large rectangular gesture surface with the same tap/swipe semantics, two rows of round keys (Back, Home, Play/Pause, Apps, Previous, two disabled 15-second seek keys, Next) and a horizontal volume rocker.
+- **Clickpad**: tap the circular pad's top/bottom/left/right zones to navigate, tap the large center for OK, or swipe on the center.
+- **Touchpad**: a rectangular gesture surface with the same tap/swipe semantics. Both modes share a fixed-height, centered pad container, two rows of round keys (Back, Home, Play/Pause, Apps, Previous, two disabled 15-second seek keys, Next), a horizontal volume rocker and the mode pill. Only the pad changes when switching modes.
 - **Dark / Light** appearance is selectable in Settings. Light mode keeps charcoal physical keys on a pale background, matching the light reference.
-- The **Apps** sheet lists launchable STB packages with friendly names, four-column tiles, a refresh action, and an explicit "Keyboard unavailable" state. Internal/system leanback components are filtered out.
-- The top bar shows the real saved device name (for example `JioSTB`), the current phase and the endpoint. Green means **Connected**; amber with a pulse means **Connecting** or **Reconnecting**; red means the connection needs attention; grey means **Not connected**. Connections are never shown green merely because TCP is reachable.
+- The **Apps** sheet lists launchable STB packages with friendly names, four-column tiles with exact-package installed phone icons where available and category pictograms otherwise, a refresh action, and an explicit "Keyboard unavailable" state. Internal/system leanback components are filtered out.
+- The top bar shows the real saved device name (for example `JioSTB`), and the current phase. Endpoint details remain in Devices and Settings. Green means **Connected**; amber with a pulse means **Connecting** or **Reconnecting**; red means the connection needs attention; grey means **Not connected**. Connections are never shown green merely because TCP is reachable.
 - The **Devices** sheet has separate **Discovered** and **Saved** sections, a scan result message, the discovery method (`mDNS`, `Hotspot probe` or `Manual`), the transport and live status, **Connect** for a discovered device, and **Rename device** / **Forget device** actions for saved records. Tapping a saved row connects to it. **Reconnect** in Settings uses the bounded retry policy.
 - Every visible key either sends a command or is visibly disabled (for example, the unsupported 15-second seeks and keyboard icon). Touch targets are at least 48 dp, with haptics and press animations.
+
+The focused UI polish and on-device before/after comparisons are documented in [UI_POLISH_REPORT.md](UI_POLISH_REPORT.md). Ordinary navigation/media keys use haptics without persistent captions; launch and command-error feedback uses a transient snackbar.
 
 Phase 4 screenshots are committed under `docs/screenshots/` (`phase4-*.png`). The earlier `phase3-*` images are retained for comparison.
 

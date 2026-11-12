@@ -13,7 +13,6 @@ data class RemoteUiState(
     val port: String = "5555",
     val busy: Boolean = true,
     val diagnostic: String = "Loading saved connection…",
-    val lastCommand: String = "",
     val theme: String = "Dark",
     val layout: String = "Clickpad",
     val devices: List<SavedDevice> = emptyList(),
@@ -33,6 +32,9 @@ class RemoteViewModel(
     private val mutableUi = MutableStateFlow(RemoteUiState())
     val ui = mutableUi.asStateFlow()
     val status = backend.status
+    // One-shot presentation events; ordinary keys keep their existing haptic feedback only.
+    private val mutableFeedback = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val feedback = mutableFeedback.asSharedFlow()
     private var operation: Job? = null
     private var discoveryJob: Job? = null
     private var healthJob: Job? = null
@@ -52,12 +54,13 @@ class RemoteViewModel(
                 try {
                     backend.send(command)
                     mutableUi.update {
-                        it.copy(lastCommand = "${command.name.replace('_', ' ')} sent", diagnostic = "")
+                        it.copy(diagnostic = "")
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     drainCommands()
+                    mutableFeedback.tryEmit(errorDetail(e))
                     mutableUi.update { it.copy(diagnostic = errorDetail(e)) }
                     maybeAutoReconnect()
                 }
@@ -101,6 +104,7 @@ class RemoteViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                mutableFeedback.tryEmit(errorDetail(e))
                 mutableUi.update { it.copy(diagnostic = errorDetail(e)) }
                 maybeAutoReconnect()
             } finally {
@@ -155,7 +159,6 @@ class RemoteViewModel(
                 port = endpoint.port.toString(),
                 busy = true,
                 diagnostic = "",
-                lastCommand = "",
             )
         }
         operation = viewModelScope.launch {
@@ -194,7 +197,7 @@ class RemoteViewModel(
     fun send(command: RemoteCommand) {
         if (status.value.phase != Phase.CONNECTED) return
         if (commands.trySend(command).isFailure) {
-            mutableUi.update { it.copy(lastCommand = "Remote busy — tap again") }
+            mutableFeedback.tryEmit("Remote busy — tap again")
         }
     }
 
@@ -346,7 +349,7 @@ class RemoteViewModel(
             try {
                 if (backend.reconnect(target)) {
                     refreshSaved()
-                    mutableUi.update { it.copy(diagnostic = "Reconnected to $target.", lastCommand = "") }
+                    mutableUi.update { it.copy(diagnostic = "Reconnected to $target.") }
                 } else {
                     autoReconnect = false
                 }
@@ -394,7 +397,8 @@ class RemoteViewModel(
 
     fun launchApp(app: TvApp) = runOperation {
         backend.launchApp(app)
-        mutableUi.update { it.copy(lastCommand = "Opened ${app.name}", diagnostic = "") }
+        mutableUi.update { it.copy(diagnostic = "") }
+        mutableFeedback.tryEmit("Opened ${app.name}")
     }
 
     private suspend fun refreshSaved() {

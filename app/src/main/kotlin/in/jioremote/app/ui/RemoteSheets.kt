@@ -739,47 +739,6 @@ private fun SavedDeviceRow(
 /* Apps                                                                                       */
 /* ------------------------------------------------------------------------------------------ */
 
-private data class AppLook(val background: Color, val glyph: String)
-
-private fun appLook(app: TvApp): AppLook {
-    val known = when (app.packageName) {
-        "com.google.android.youtube.tv" -> AppLook(Color(0xFFE6222E), "Y")
-        "com.jio.yt" -> AppLook(Color(0xFFE6222E), "Y")
-        "com.netflix.ninja" -> AppLook(Color(0xFFB00710), "N")
-        "com.nuvio.tv" -> AppLook(Color(0xFF4E5BD8), "N")
-        "com.nuvioreshaped.tv" -> AppLook(Color(0xFF6C5CE7), "N")
-        "com.gfs.flow" -> AppLook(Color(0xFF008C8C), "F")
-        "com.spotify.tv.android" -> AppLook(Color(0xFF178A43), "S")
-        "com.amazon.amazonvideo.livingroom" -> AppLook(Color(0xFF0F6F94), "P")
-        "com.disney.disneyplus" -> AppLook(Color(0xFF1F3A8A), "D")
-        "com.hotstar.android.tv" -> AppLook(Color(0xFF1C5C8C), "H")
-        "in.startv.hotstar" -> AppLook(Color(0xFF1D7FE0), "J")
-        "com.zee5.aosp" -> AppLook(Color(0xFF8230C6), "Z")
-        "com.stremio.one" -> AppLook(Color(0xFF6C4DFF), "S")
-        "com.hoichoi.mitv" -> AppLook(Color(0xFFD31A2E), "H")
-        "com.aurora.store" -> AppLook(Color(0xFF2D7FF9), "A")
-        "nextapp.fx" -> AppLook(Color(0xFFF5A623), "F")
-        "com.hamondev.shevery" -> AppLook(Color(0xFF2E7D32), "S")
-        "com.yablio.sendfilestotv" -> AppLook(Color(0xFF00897B), "S")
-        "io.freemytv" -> AppLook(Color(0xFF607D8B), "F")
-        "io.oxygentv.launcher" -> AppLook(Color(0xFF00ACC1), "O")
-        "io.github.abhishekkaisar.glassos.personal" -> AppLook(Color(0xFF546E7A), "G")
-        "com.music.bitchord.tv" -> AppLook(Color(0xFFE91E63), "B")
-        "com.inn.nvengineer" -> AppLook(Color(0xFF795548), "N")
-        "com.jio.web" -> AppLook(Color(0xFF4285F4), "J")
-        "com.jio.stb.catv",
-        "com.jio.media.jiotvplus",
-        "com.jio.media.livetv",
-        "com.jio.myjiotv",
-        -> AppLook(Color(0xFF1B3A8C), "J")
-        else -> null
-    }
-    if (known != null) return known
-    val hash = app.packageName.hashCode() and 0x7FFFFFFF
-    val hue = (hash % 360).toFloat()
-    return AppLook(Color.hsv(hue, 0.48f, 0.62f), app.name.take(1).uppercase())
-}
-
 @Composable
 fun AppsSheet(
     ui: RemoteUiState,
@@ -872,7 +831,6 @@ fun AppsSheet(
 @Composable
 private fun AppTile(app: TvApp, enabled: Boolean, onClick: () -> Unit) {
     val palette = LocalRemotePalette.current
-    val look = appLook(app)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -882,20 +840,7 @@ private fun AppTile(app: TvApp, enabled: Boolean, onClick: () -> Unit) {
             .padding(vertical = 7.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(look.background),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                look.glyph,
-                color = Color.White,
-                fontSize = 21.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
+        InstalledAppIcon(app)
         Text(
             app.name,
             modifier = Modifier.padding(top = 6.dp),

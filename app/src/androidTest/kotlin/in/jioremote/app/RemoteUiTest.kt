@@ -7,12 +7,15 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assume.assumeTrue
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
 class RemoteUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    private val stbHost get() = InstrumentationRegistry.getArguments().getString("stbHost") ?: "10.0.0.10"
 
     private fun waitText(text: String) = compose.waitUntil(40000) {
         compose.onAllNodesWithText(text, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
@@ -46,13 +49,17 @@ class RemoteUiTest {
 
     private fun key(label: String, command: String) {
         compose.onNodeWithContentDescription(label).performClick()
-        waitText("$command sent")
+        Thread.sleep(350) // real transport completion is covered by DeviceSmokeTest
+        compose.onNodeWithText("$command sent").assertDoesNotExist()
+        compose.onNodeWithText("Connected").assertExists()
         waitEnabled(label)
     }
 
     private fun gesture(label: String, command: String, block: TouchInjectionScope.() -> Unit) {
         compose.onNodeWithContentDescription(label).performTouchInput(block)
-        waitText("$command sent")
+        Thread.sleep(350) // real transport completion is covered by DeviceSmokeTest
+        compose.onNodeWithText("$command sent").assertDoesNotExist()
+        compose.onNodeWithText("Connected").assertExists()
         waitEnabled(label)
     }
 
@@ -107,9 +114,67 @@ class RemoteUiTest {
         layout("Clickpad")
     }
 
+    @Test fun modesKeepTheSameControlAndChromePositions() {
+        waitText("Connect to STB")
+        theme("Light")
+        layout("Clickpad")
+        val tags = listOf("control-surface", "secondary-controls", "mode-switch")
+        val before = tags.associateWith { compose.onNodeWithTag(it).getUnclippedBoundsInRoot() }
+        val settings = compose.onNodeWithContentDescription("Connection settings").getUnclippedBoundsInRoot()
+        Log.i("JioRemoteTest", "Shared layout bounds: $before")
+        repeat(3) {
+            layout("Touchpad")
+            tags.forEach { tag -> assertEquals(tag, before[tag], compose.onNodeWithTag(tag).getUnclippedBoundsInRoot()) }
+            compose.onNodeWithText("Touchpad").assertIsSelected()
+            compose.onNodeWithContentDescription("Seek back 15 seconds (unsupported)").assertIsNotEnabled()
+            assertEquals(settings, compose.onNodeWithContentDescription("Connection settings").getUnclippedBoundsInRoot())
+            layout("Clickpad")
+            tags.forEach { tag -> assertEquals(tag, before[tag], compose.onNodeWithTag(tag).getUnclippedBoundsInRoot()) }
+            compose.onNodeWithText("Clickpad").assertIsSelected()
+        }
+    }
+
+    @Test fun capturePolishComparison() {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("polishCapture") == "true")
+        waitText("Connect to STB")
+        theme("Light")
+        layout("Clickpad")
+        compose.onNodeWithContentDescription("Connection settings").performClick()
+        compose.onNodeWithText("STB IP address").performTextReplacement(args.getString("stbHost") ?: "10.0.0.10")
+        compose.onNodeWithText("Done").performScrollTo().performClick()
+        compose.onNodeWithText("Connect to STB").performClick()
+        waitText("Connected")
+        waitEnabled("Power")
+        val prefix = args.getString("capturePrefix") ?: "polish-after"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val launcher = context.packageManager.getApplicationIcon(context.packageName)
+        val icon = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        launcher.setBounds(0, 0, 256, 256)
+        launcher.draw(android.graphics.Canvas(icon))
+        File(context.getExternalFilesDir(null), "$prefix-launcher.png").outputStream().use {
+            icon.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        screenshot("$prefix-clickpad-light")
+        layout("Touchpad")
+        screenshot("$prefix-touchpad-light")
+        compose.onNodeWithContentDescription("Apps").performClick()
+        compose.waitUntil(40000) { compose.onNodeWithContentDescription("Refresh apps").isEnabled() }
+        screenshot("$prefix-apps-light")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Flow Launcher"))
+        compose.onNodeWithContentDescription("Open Flow Launcher").performClick()
+        waitText("Opened Flow Launcher")
+        compose.onNodeWithContentDescription("Connected device selector").performClick()
+        compose.onNodeWithContentDescription("Active device").assertExists()
+        screenshot("$prefix-devices-light")
+    }
+
     @Test fun realStbThroughBothLayouts() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("realUi") == "true")
         waitText("Connect to STB")
+        compose.onNodeWithContentDescription("Connection settings").performClick()
+        compose.onNodeWithText("STB IP address").performTextReplacement(stbHost)
+        compose.onNodeWithText("Done").performScrollTo().performClick()
         theme("Dark")
         layout("Clickpad")
         compose.onNodeWithText("Connect to STB").performClick()
@@ -122,7 +187,7 @@ class RemoteUiTest {
             "Volume up" to "VOLUME UP", "Volume down" to "VOLUME DOWN",
             "Play / Pause" to "PLAY PAUSE",
         ).forEach { (label, command) -> key(label, command) }
-        screenshot("phase4-clickpad-dark")
+        screenshot("polish-clickpad-dark")
 
         compose.onNodeWithContentDescription("Power").performClick()
         compose.onNodeWithText("Toggle STB power?").assertExists()
@@ -132,8 +197,8 @@ class RemoteUiTest {
         compose.onNodeWithContentDescription("Connected device selector").performClick()
         compose.onNodeWithContentDescription("Active device").assertExists()
         compose.waitUntil(40000) { compose.onNodeWithText("Scan Again").isEnabled() }
-        screenshot("phase4-devices-dark")
-        compose.onNodeWithText("10.0.0.10:5555").performClick()
+        screenshot("polish-devices-dark")
+        compose.onNodeWithText("$stbHost:5555").performScrollTo().performClick()
         waitText("Connected")
         waitEnabled("Power")
 
@@ -155,20 +220,21 @@ class RemoteUiTest {
         key("Next", "MEDIA NEXT")
         key("Back", "BACK")
         key("Home", "HOME")
-        screenshot("phase4-touchpad-dark")
+        screenshot("polish-touchpad-dark")
 
         compose.onNodeWithContentDescription("Apps").performClick()
         compose.waitUntil(40000) { compose.onNodeWithContentDescription("Refresh apps").isEnabled() }
         compose.onNodeWithContentDescription("Keyboard unavailable").assertIsNotEnabled()
-        screenshot("phase4-apps-dark")
+        screenshot("polish-apps-dark")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Flow Launcher"))
         compose.onNodeWithContentDescription("Open Flow Launcher").performClick()
         waitText("Opened Flow Launcher")
+        compose.waitUntil(15000) { compose.onAllNodesWithText("Opened Flow Launcher").fetchSemanticsNodes().isEmpty() }
 
         theme("Light")
-        screenshot("phase4-touchpad-light")
+        screenshot("polish-touchpad-light")
         layout("Clickpad")
-        screenshot("phase4-clickpad-light")
+        screenshot("polish-clickpad-light")
         theme("Dark")
 
         compose.onNodeWithContentDescription("Connection settings").performClick()

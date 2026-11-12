@@ -57,14 +57,14 @@ class DeviceManagementTest {
             waitText("Test device")
 
             // Forget only the disposable placeholder; the real STB record is never removed.
-            compose.onNodeWithContentDescription("Forget Test device").performClick()
+            compose.onNodeWithContentDescription("Forget Test device").performScrollTo().performClick()
             compose.onNodeWithText("Forget Test device?").assertExists()
             compose.onNodeWithText("Forget").performClick()
             waitGone("Test device")
             Log.i("JioRemoteTest", "forget: placeholder removed through the Devices UI")
 
             // Rename, verify persistence in the sheet, then restore the original name.
-            compose.onNodeWithContentDescription("Rename ${saved.name}").performClick()
+            compose.onNode(hasContentDescription("Rename ${saved.name}") and hasAnyAncestor(hasText(saved.endpoint.toString()))).performScrollTo().performClick()
             compose.onNode(hasSetTextAction()).performTextReplacement("Jio Living Room")
             compose.onNodeWithText("Rename").performClick()
             waitRenameDialogClosed()
@@ -80,20 +80,21 @@ class DeviceManagementTest {
             Log.i("JioRemoteTest", "rename: Jio Living Room -> ${saved.name}")
 
             // Selecting a saved row closes the sheet and connects through the real ADB path.
-            compose.onNodeWithText(saved.endpoint.toString()).performClick()
+            compose.onNodeWithText(saved.endpoint.toString()).performScrollTo().performClick()
             waitText("Connected")
             compose.waitUntil(10000) { compose.onNodeWithContentDescription("Power").isEnabled() }
             Log.i("JioRemoteTest", "saved-row connect: ${saved.endpoint}")
 
-            // ON_RESUME performs a real shell health check. A command afterwards proves the
-            // serialized command lane is still healthy and that the green state is not stale.
+            // ON_RESUME performs a real shell health check; normal keys no longer show captions.
             compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
             compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
             waitText("Connected")
             compose.waitUntil(10000) { compose.onNodeWithContentDescription("Power").isEnabled() }
             compose.onNodeWithContentDescription("Home").performClick()
-            waitText("HOME sent")
-            Log.i("JioRemoteTest", "resume health check: HOME accepted after ON_STOP/ON_RESUME")
+            Thread.sleep(500)
+            compose.onNodeWithText("HOME sent").assertDoesNotExist()
+            waitText("Connected")
+            Log.i("JioRemoteTest", "resume health check: still connected after Home and ON_STOP/ON_RESUME")
         } finally {
             runBlocking {
                 settings.forgetDevice(dummy)
