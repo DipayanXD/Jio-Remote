@@ -18,14 +18,28 @@ enum class RemoteCommand(val keyCode: Int) {
     MEDIA_PREVIOUS(88), MEDIA_NEXT(87)
 }
 
-enum class Phase { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
-data class ConnectionStatus(val phase: Phase = Phase.DISCONNECTED,
-    val message: String = "Connect to your Jio set-top box.", val endpoint: Endpoint? = null)
+enum class Phase { DISCONNECTED, CONNECTING, RECONNECTING, CONNECTED, ERROR }
+
+data class ConnectionStatus(
+    val phase: Phase = Phase.DISCONNECTED,
+    val message: String = "Connect to your Jio set-top box.",
+    val endpoint: Endpoint? = null,
+    val deviceName: String? = null,
+    val deviceModel: String? = null,
+)
 
 interface RemoteBackend {
     val status: StateFlow<ConnectionStatus>
     suspend fun checkTcp(endpoint: Endpoint): String
+
+    /** Interactive connection with a longer window for first-time ADB authorization. */
     suspend fun connect(endpoint: Endpoint)
+
+    /** Bounded automatic retries with exponential backoff. Never throws for an ordinary failure. */
+    suspend fun reconnect(endpoint: Endpoint): Boolean
+
+    /** Returns true when the existing ADB session still answers. Marks the session lost if not. */
+    suspend fun verifySession(): Boolean
     suspend fun disconnect()
     suspend fun send(command: RemoteCommand)
     suspend fun listApps(): List<TvApp>

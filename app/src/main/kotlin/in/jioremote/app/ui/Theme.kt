@@ -41,6 +41,7 @@ data class RemotePalette(
     val accentContainer: Color,
     val accentContent: Color,
     val danger: Color,
+    val warning: Color,
 ) {
     val background: Brush get() = Brush.verticalGradient(listOf(backgroundTop, backgroundBottom))
     val remoteKey: Brush get() = Brush.verticalGradient(listOf(keyTop, keyBottom))
@@ -70,6 +71,7 @@ val DarkRemotePalette = RemotePalette(
     accentContainer = Color(0xFF1B3527),
     accentContent = Color(0xFF8BEBAF),
     danger = Color(0xFFFF7A75),
+    warning = Color(0xFFFFC857),
 )
 
 val LightRemotePalette = RemotePalette(
@@ -94,6 +96,7 @@ val LightRemotePalette = RemotePalette(
     accentContainer = Color(0xFFDDF2E5),
     accentContent = Color(0xFF136B3B),
     danger = Color(0xFFB3261E),
+    warning = Color(0xFF8A5A00),
 )
 
 val LocalRemotePalette = staticCompositionLocalOf { DarkRemotePalette }

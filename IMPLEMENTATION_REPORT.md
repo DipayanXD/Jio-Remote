@@ -35,7 +35,7 @@ Transport is unchanged from phase 2: real ADB CNXN/AUTH with `dev.mobile:dadb:2.
 
 ## Real device evidence
 
-- Phone: USB device `<PHONE_SERIAL>`, OnePlus 13R (CPH2691), 1264×2780 px at 560 dpi = 361×794 dp, Android 17.
+- Phone: USB device `<PHONE_SERIAL>`, OnePlus 13R (CPH2691), 1264Ã—2780 px at 560 dpi = 361Ã—794 dp, Android 17.
 - STB: `10.0.0.10:5555`, model JMSC200A, `ro.adb.secure=1`.
 - The final instrumentation run exercised identity persistence, the backend command sequence and reconnect, both layouts through the real UI, the power dialog, the devices sheet, the apps sheet (including launching Flow Launcher), theme/layout persistence across activity recreation, disconnect, and all disabled states.
 - Commands executed over the app's own network stack: Home, Up, Down, Left, Right, OK/Select, Back, Volume up, Volume down, Play/Pause, Media Previous, Media Next.
@@ -47,7 +47,7 @@ Transport is unchanged from phase 2: real ADB CNXN/AUTH with `dev.mobile:dadb:2.
   - `docs/screenshots/phase3-touchpad-light.png`
   - `docs/screenshots/phase3-clickpad-light.png`
 - The dark Clickpad and Touchpad follow the references' rounded key styling and muted gradients; the Touchpad is sized to fill the tested viewport without scrolling. Light mode matches the charcoal-on-pale reference. The sheets are fully opaque at rest; the earlier apparent bleed-through was a screenshot captured during the sheet window fade.
-- Connected touchpad content fits the 361×794 dp viewport without scrolling at the tested density; the column remains scrollable as a fallback on smaller displays.
+- Connected touchpad content fits the 361Ã—794 dp viewport without scrolling at the tested density; the column remains scrollable as a fallback on smaller displays.
 
 ## Artifact
 
@@ -69,3 +69,48 @@ Debug-signed for personal installation, not a release-store package. Generated b
 - Long-duration operation, hotspot address changes, process-death scenarios, and other phone/STB models have not been exhaustively tested.
 
 Library selection, license links and reproducible commands are in `README.md` and `THIRD_PARTY_NOTICES.md`.
+
+---
+
+## Phase 4 addendum - discovery, reconnection and device management
+
+Phase 4 (version 0.3.0, `versionCode 3`) supersedes the Phase 3 limits that said discovery scanning was outside the phase and that a stalled read could block for 30 seconds.
+
+### Delivered
+
+- **Automatic discovery**: passive mDNS for `_adb._tcp`, `_adb-tls-connect._tcp` and `_androidtvremote2._tcp`, with IPv4 filtering, own-address filtering and TCP verification. No ADB session is opened during discovery.
+- **Confirmed narrow probe**: when mDNS yields no usable ADB endpoint, the Devices sheet offers a one-time TCP 5555 probe of the phone's current private `/24`, after showing the exact scope in a dialog. The probe excludes the network/broadcast addresses, the phone's own addresses, and cellular/VPN/point-to-point interfaces.
+- **Devices sheet**: separate Discovered and Saved sections, method (`mDNS`, `Hotspot probe`, `Manual`), transport/status, Scan Again, Probe, saved-row connect, rename, forget and bounded reconnect.
+- **Saved records**: versioned Preferences DataStore records with a one-time, transactional migration from the Phase 3 endpoint history; only checked or connected endpoints are saved; successful ADB handshakes update the real name and timestamp. Forgetting the active endpoint cancels its reconnect/health jobs and clears auto-reconnect.
+- **Reliability**: bounded reconnect (immediate, 1 s, 2 s, 4 s; four attempts), 8-second shell watchdog, serialized command lane plus backend mutex, lost-session detection, and an `ON_RESUME` shell health check. The phase-specific top bar never shows green while reconnecting.
+- **Real names**: the STB's `device_name`/hostname/model is read over ADB and shown in the top bar and saved-device rows.
+
+### Protocol decision
+
+Android TV Remote v2 remains unsupported on this STB. The device exposes no `com.google.android.tv.remote.service` package and listens only on TCP 52235, 5555 and 7547; ports 6466 and 6467 are not open. No v2 pairing UI or fake v2 backend was added. The full matrix is in `PHASE4_DISCOVERY_REPORT.md`.
+
+### Verification
+
+- `:remote-core:test`: **24 tests passed** (11 backend, 8 models/discovery, 5 input), 0 failures.
+- `:app:lintDebug`: **0 errors, 6 warnings** (newer-dependency notices).
+- `:app:assembleDebug` and `:app:assembleDebugAndroidTest`: passed.
+- Full hardware instrumentation with `-e realStb true -e realUi true -e realDiscovery true -e realProbe true`: **OK (8 tests) in 80.835 s**.
+- Discovery-only run: **OK (2 tests) in 12.993 s**. mDNS found `10.0.0.10:5555`; the confirmed `10.0.0.0/24` probe found the same endpoint; v2 and TLS counts were 0.
+- Management/smoke reruns: **OK (3 tests) in 22.108 s**; standalone smoke **OK (2 tests) in 15.945 s**.
+- Hardware session checks: live/disconnected/reconnected health checks, bounded reconnect to Connected, rename/forget through the UI, saved-row connection and a Home command after `ON_STOP`/`ON_RESUME` all passed.
+- Screenshots: `docs/screenshots/phase4-*.png`; Phase 3 screenshots are retained for comparison.
+
+### Artifact
+
+`artifacts/jio-remote-debug.apk` (17,416,388 bytes).
+
+SHA-256: `7051e5eb4682179ce4ffea572688e9ed9f5d59635347c346c154ad30e9621c72`
+
+### Phase 4 limits
+
+- mDNS on a phone-hosted hotspot is not guaranteed; the confirmed probe and manual IP remain the fallbacks.
+- Discovery is point-in-time; old discovered results are not continuously re-verified.
+- Auto-reconnect uses the last verified endpoint. A DHCP address change requires a new scan/probe and an explicit connection.
+- Watchdog expiry, socket closure and retry recovery are covered by fake-server unit tests; the hardware run deliberately did not disrupt the STB/hotspot link.
+- The instrumentation suite requires the phone to stay unlocked; use `svc power stayon true` while it runs, then restore it with `svc power stayon false`.
+- Android TV Remote v2, TLS wireless debugging, keyboard input, background scanning, macros and casting remain out of scope.

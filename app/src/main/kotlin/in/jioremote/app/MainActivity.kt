@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import `in`.jioremote.app.data.AndroidDeviceDiscovery
 import `in`.jioremote.app.data.ConnectionSettings
 import `in`.jioremote.app.data.SecureIdentity
 import `in`.jioremote.app.ui.RemoteScreen
@@ -21,7 +22,10 @@ class MainActivity : ComponentActivity() {
             val model: RemoteViewModel = viewModel(factory = object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T = RemoteViewModel(
-                    AdbRemoteBackend(SecureIdentity(applicationContext)), ConnectionSettings(applicationContext)) as T
+                    AdbRemoteBackend(SecureIdentity(applicationContext)),
+                    ConnectionSettings(applicationContext),
+                    AndroidDeviceDiscovery(applicationContext),
+                ) as T
             })
             RemoteScreen(model)
         }

@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import `in`.jioremote.core.Phase
 import `in`.jioremote.core.RemoteCommand
@@ -58,9 +62,33 @@ fun RemoteScreen(model: RemoteViewModel) {
     var sheet by rememberSaveable { mutableStateOf<Sheet?>(null) }
     var powerDialog by rememberSaveable { mutableStateOf(false) }
 
+    val activeDevice = ui.devices.firstOrNull { saved ->
+        saved.endpoint == status.endpoint ||
+            (status.endpoint == null && saved.endpoint.host == ui.host &&
+                saved.endpoint.port == ui.port.toIntOrNull())
+    }
+    val deviceLabel = activeDevice?.name ?: status.deviceName ?: "Set-top box"
+
+    val openDevices = {
+        sheet = Sheet.DEVICES
+        model.onDevicesOpened()
+    }
     val openApps = {
         sheet = Sheet.APPS
         model.loadApps()
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> model.onAppResumed()
+                Lifecycle.Event.ON_STOP -> model.onAppStopped()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     JioRemoteTheme(palette) {
@@ -99,12 +127,11 @@ fun RemoteScreen(model: RemoteViewModel) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 RemoteTopBar(
-                    deviceLabel = "JioAirFiber",
-                    connected = connected,
-                    connecting = status.phase == Phase.CONNECTING,
+                    deviceLabel = deviceLabel,
+                    phase = status.phase,
                     powerEnabled = enabled,
                     onSettings = { sheet = Sheet.SETTINGS },
-                    onDeviceClick = { sheet = Sheet.DEVICES },
+                    onDeviceClick = openDevices,
                     onPower = { powerDialog = true },
                 )
                 ConnectionStatusSection(
@@ -164,12 +191,22 @@ fun RemoteScreen(model: RemoteViewModel) {
             Sheet.SETTINGS -> JioBottomSheet(onDismiss = { sheet = null }) {
                 SettingsSheet(ui = ui, status = status, model = model, close = { sheet = null })
             }
-            Sheet.DEVICES -> JioBottomSheet(onDismiss = { sheet = null }) {
+            Sheet.DEVICES -> JioBottomSheet(onDismiss = {
+                sheet = null
+                model.cancelDiscovery()
+            }) {
                 DevicesSheet(
                     ui = ui,
                     status = status,
                     model = model,
-                    onConnectByIp = { sheet = Sheet.SETTINGS },
+                    onConnectByIp = {
+                        model.cancelDiscovery()
+                        sheet = Sheet.SETTINGS
+                    },
+                    onClose = {
+                        model.cancelDiscovery()
+                        sheet = null
+                    },
                 )
             }
             Sheet.APPS -> JioBottomSheet(onDismiss = { sheet = null }) {

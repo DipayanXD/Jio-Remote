@@ -1,8 +1,10 @@
-package `in`.jioremote.app
+﻿package `in`.jioremote.app
 
 import android.graphics.Bitmap
+import android.util.Log
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -73,9 +75,11 @@ class RemoteUiTest {
 
         compose.onNodeWithContentDescription("Connected device selector").performClick()
         waitText("Your devices")
+        waitText("SAVED")
         compose.onNodeWithText("10.0.0.10:5555").assertExists()
+        compose.onNodeWithText("Scan Again").assertExists()
         compose.onNodeWithContentDescription("Active device").assertDoesNotExist()
-        compose.onNodeWithText("Connect by IP address").performClick()
+        compose.onNodeWithText("Connect by IP address").performScrollTo().performClick()
         waitText("Connection diagnostics")
         compose.onNodeWithText("STB IP address").assertExists()
         compose.onNodeWithText("ADB port").assertExists()
@@ -118,7 +122,7 @@ class RemoteUiTest {
             "Volume up" to "VOLUME UP", "Volume down" to "VOLUME DOWN",
             "Play / Pause" to "PLAY PAUSE",
         ).forEach { (label, command) -> key(label, command) }
-        screenshot("phase3-clickpad-dark")
+        screenshot("phase4-clickpad-dark")
 
         compose.onNodeWithContentDescription("Power").performClick()
         compose.onNodeWithText("Toggle STB power?").assertExists()
@@ -127,10 +131,18 @@ class RemoteUiTest {
 
         compose.onNodeWithContentDescription("Connected device selector").performClick()
         compose.onNodeWithContentDescription("Active device").assertExists()
-        screenshot("phase3-devices-dark")
+        compose.waitUntil(40000) { compose.onNodeWithText("Scan Again").isEnabled() }
+        screenshot("phase4-devices-dark")
         compose.onNodeWithText("10.0.0.10:5555").performClick()
         waitText("Connected")
         waitEnabled("Power")
+
+        // Returning to the app must run a real session health check, not keep a stale green state.
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        waitText("Connected")
+        waitEnabled("Power")
+        Log.i("JioRemoteTest", "resume health check: still Connected after ON_STOP/ON_RESUME")
 
         layout("Touchpad")
         val surface = "Touch surface"
@@ -143,20 +155,20 @@ class RemoteUiTest {
         key("Next", "MEDIA NEXT")
         key("Back", "BACK")
         key("Home", "HOME")
-        screenshot("phase3-touchpad-dark")
+        screenshot("phase4-touchpad-dark")
 
         compose.onNodeWithContentDescription("Apps").performClick()
         compose.waitUntil(40000) { compose.onNodeWithContentDescription("Refresh apps").isEnabled() }
         compose.onNodeWithContentDescription("Keyboard unavailable").assertIsNotEnabled()
-        screenshot("phase3-apps-dark")
+        screenshot("phase4-apps-dark")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Flow Launcher"))
         compose.onNodeWithContentDescription("Open Flow Launcher").performClick()
         waitText("Opened Flow Launcher")
 
         theme("Light")
-        screenshot("phase3-touchpad-light")
+        screenshot("phase4-touchpad-light")
         layout("Clickpad")
-        screenshot("phase3-clickpad-light")
+        screenshot("phase4-clickpad-light")
         theme("Dark")
 
         compose.onNodeWithContentDescription("Connection settings").performClick()

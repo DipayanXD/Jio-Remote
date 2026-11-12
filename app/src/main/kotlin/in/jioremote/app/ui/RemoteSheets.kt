@@ -26,6 +26,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
@@ -47,6 +49,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,8 +68,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import `in`.jioremote.core.ConnectionStatus
+import `in`.jioremote.core.DiscoveredDevice
 import `in`.jioremote.core.Endpoint
 import `in`.jioremote.core.Phase
+import `in`.jioremote.core.SavedDevice
 import `in`.jioremote.core.TvApp
 
 /* ------------------------------------------------------------------------------------------ */
@@ -132,6 +140,22 @@ fun SettingsSheet(
 ) {
     val palette = LocalRemotePalette.current
     val connected = status.phase == Phase.CONNECTED
+    val reconnecting = status.phase == Phase.RECONNECTING
+    val activeName = ui.devices.firstOrNull { it.endpoint == status.endpoint }?.name
+        ?: status.deviceName ?: "Set-top box"
+    val phaseLabel = when (status.phase) {
+        Phase.CONNECTED -> "Live"
+        Phase.CONNECTING -> "Connecting"
+        Phase.RECONNECTING -> "Reconnecting"
+        Phase.ERROR -> "Offline"
+        Phase.DISCONNECTED -> "Offline"
+    }
+    val phaseColor = when (status.phase) {
+        Phase.CONNECTED -> palette.accent
+        Phase.CONNECTING, Phase.RECONNECTING -> palette.warning
+        Phase.ERROR -> palette.danger
+        Phase.DISCONNECTED -> palette.contentMuted
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -163,7 +187,7 @@ fun SettingsSheet(
                     Icon(Icons.Rounded.Tv, contentDescription = null, tint = palette.accentContent, modifier = Modifier.size(22.dp))
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text("JioAirFiber", style = MaterialTheme.typography.titleMedium)
+                    Text(activeName, style = MaterialTheme.typography.titleMedium)
                     Text(
                         "${ui.host}:${ui.port}",
                         style = MaterialTheme.typography.bodySmall,
@@ -171,14 +195,14 @@ fun SettingsSheet(
                     )
                 }
                 StatusDot(
-                    color = if (connected) palette.accent else palette.contentMuted,
-                    pulsing = status.phase == Phase.CONNECTING,
+                    color = phaseColor,
+                    pulsing = status.phase == Phase.CONNECTING || reconnecting,
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    if (connected) "Live" else "Offline",
+                    phaseLabel,
                     fontSize = 11.sp,
-                    color = if (connected) palette.accent else palette.contentMuted,
+                    color = phaseColor,
                 )
             }
         }
@@ -215,7 +239,7 @@ fun SettingsSheet(
             OutlinedButton(onClick = model::checkTcp, enabled = !ui.busy, modifier = Modifier.weight(1f)) {
                 Text("Check TCP")
             }
-            Button(onClick = model::connect, enabled = !ui.busy, modifier = Modifier.weight(1f)) {
+            OutlinedButton(onClick = model::reconnectNow, enabled = !ui.busy && !reconnecting, modifier = Modifier.weight(1f)) {
                 Text("Reconnect")
             }
         }
@@ -292,36 +316,274 @@ fun DevicesSheet(
     status: ConnectionStatus,
     model: RemoteViewModel,
     onConnectByIp: () -> Unit,
+    onClose: () -> Unit,
 ) {
     val palette = LocalRemotePalette.current
-    val connected = status.phase == Phase.CONNECTED
-    SheetTitle("Your devices", "Saved ADB endpoints on this phone")
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ui.devices.forEach { endpoint ->
-            DeviceRow(
-                endpoint = endpoint,
-                active = connected && status.endpoint == endpoint,
-                enabled = !ui.busy,
-                onClick = { model.selectDevice(endpoint) },
+    var showProbeDialog by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<SavedDevice?>(null) }
+    var forgetTarget by remember { mutableStateOf<SavedDevice?>(null) }
+    var renameValue by remember { mutableStateOf("") }
+    val savedEndpoints = ui.devices.map { it.endpoint }.toSet()
+    val discovered = ui.discovered.filterNot { it.endpoint in savedEndpoints }
+    val alreadySaved = ui.discovered.count { it.endpoint in savedEndpoints }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 620.dp)
+            .verticalScroll(rememberScrollState()),
+    ) {
+    SheetTitle("Your devices", "ADB over your phone's Wi-Fi hotspot")
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            ui.scanMessage.ifBlank { "Passive mDNS discovery. Nothing scans in the background." },
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.contentMuted,
+            modifier = Modifier.weight(1f),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        OutlinedButton(onClick = model::scanDevices, enabled = !ui.scanning) {
+            Icon(
+                Icons.Rounded.Refresh,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
             )
+            Spacer(Modifier.width(6.dp))
+            Text("Scan Again")
         }
     }
+    if (ui.scanning) {
+        LinearProgressIndicator(
+            Modifier.fillMaxWidth().padding(top = 10.dp),
+            color = palette.accent,
+        )
+    }
     Spacer(Modifier.height(16.dp))
+
+    if (discovered.isNotEmpty()) {
+        SectionLabel("Discovered")
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            discovered.forEach { device ->
+                DiscoveredDeviceRow(
+                    device = device,
+                    enabled = !ui.busy,
+                    onClick = {
+                        model.selectDiscovered(device)
+                        onClose()
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    } else if (!ui.scanning && ui.discovered.isEmpty()) {
+        Text(
+            "No reachable ADB endpoint is listed yet.",
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.contentMuted,
+        )
+        val subnet = ui.subnetHint
+        if (subnet != null) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { showProbeDialog = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Probe $subnet")
+            }
+            Text(
+                "Opt-in: TCP 5555 on up to 254 private addresses. It runs once, only when you confirm.",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.contentMuted,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+    if (!ui.scanning && alreadySaved > 0) {
+        Text(
+            "$alreadySaved discovered endpoint(s) already in Saved.",
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.contentMuted,
+            modifier = Modifier.padding(bottom = 16.dp),
+        )
+    }
+
+    SectionLabel("Saved")
+    if (ui.devices.isEmpty()) {
+        Text(
+            "No saved devices yet. Connect by IP address or choose a discovered device.",
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.contentMuted,
+            modifier = Modifier.padding(bottom = 12.dp),
+        )
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ui.devices.forEach { device ->
+                SavedDeviceRow(
+                    device = device,
+                    status = status,
+                    enabled = !ui.busy,
+                    onClick = {
+                        model.selectDevice(device)
+                        onClose()
+                    },
+                    onRename = {
+                        renameTarget = device
+                        renameValue = device.name
+                    },
+                    onForget = { forgetTarget = device },
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+
     OutlinedButton(onClick = onConnectByIp, modifier = Modifier.fillMaxWidth()) {
         Text("Connect by IP address")
     }
     Text(
-        "Automatic discovery is not available. Each endpoint is saved after Check TCP or Connect.",
+        "A discovered endpoint is TCP-verified. ADB authorization is confirmed only by a successful handshake when you connect.",
         style = MaterialTheme.typography.bodySmall,
         color = palette.contentMuted,
         modifier = Modifier.padding(top = 10.dp),
     )
+
+    val subnet = ui.subnetHint
+    if (showProbeDialog && subnet != null) {
+        AlertDialog(
+            onDismissRequest = { showProbeDialog = false },
+            containerColor = palette.sheet,
+            title = { Text("Probe $subnet?", color = palette.content) },
+            text = {
+                Text(
+                    "Jio Remote will test TCP port 5555 on up to 254 addresses in $subnet. " +
+                        "Only endpoints that answer are listed; authorization is checked separately when you connect. " +
+                        "This is a one-time user action and never runs in the background.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.contentMuted,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showProbeDialog = false
+                        model.probeHotspot()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accentContainer,
+                        contentColor = palette.accentContent,
+                    ),
+                ) {
+                    Text("Probe")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showProbeDialog = false }) {
+                    Text("Cancel", color = palette.contentMuted)
+                }
+            },
+        )
+    }
+
+    renameTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            containerColor = palette.sheet,
+            title = { Text("Rename device", color = palette.content) },
+            text = {
+                OutlinedTextField(
+                    value = renameValue,
+                    onValueChange = { renameValue = it.take(SavedDevice.MAX_NAME_LENGTH) },
+                    label = { Text("Device name") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        renameTarget = null
+                        model.renameDevice(target, renameValue)
+                    },
+                    enabled = renameValue.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accentContainer,
+                        contentColor = palette.accentContent,
+                    ),
+                ) {
+                    Text("Rename")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) {
+                    Text("Cancel", color = palette.contentMuted)
+                }
+            },
+        )
+    }
+
+    forgetTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { forgetTarget = null },
+            containerColor = palette.sheet,
+            title = { Text("Forget ${target.name}?", color = palette.content) },
+            text = {
+                Text(
+                    "This removes ${target.endpoint} from your saved devices. The ADB identity stays on this phone.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.contentMuted,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        forgetTarget = null
+                        model.forgetDevice(target)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.danger.copy(alpha = 0.9f),
+                        contentColor = Color.White,
+                    ),
+                ) {
+                    Text("Forget")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { forgetTarget = null }) {
+                    Text("Cancel", color = palette.contentMuted)
+                }
+            },
+        )
+    }
+    }
 }
 
 @Composable
-private fun DeviceRow(
-    endpoint: Endpoint,
-    active: Boolean,
+private fun DeviceIcon(active: Boolean) {
+    val palette = LocalRemotePalette.current
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) palette.accentContainer else palette.surface),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Rounded.Tv,
+            contentDescription = null,
+            tint = if (active) palette.accentContent else palette.contentMuted,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+@Composable
+private fun DiscoveredDeviceRow(
+    device: DiscoveredDevice,
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
@@ -337,37 +599,137 @@ private fun DeviceRow(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (active) palette.accentContainer else palette.surface),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Rounded.Tv,
-                    contentDescription = null,
-                    tint = if (active) palette.accentContent else palette.contentMuted,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+            DeviceIcon(active = false)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text("JioAirFiber", style = MaterialTheme.typography.titleMedium)
+                Text(device.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    endpoint.toString(),
+                    "${device.endpoint} · ${device.source.label}",
                     style = MaterialTheme.typography.bodySmall,
+                    color = palette.contentMuted,
+                    maxLines = 1,
+                )
+                Text(
+                    device.detail.ifBlank { "TCP reachable · authorization checked on connect" },
+                    fontSize = 11.sp,
                     color = palette.contentMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (active) {
-                Icon(
-                    Icons.Rounded.CheckCircle,
-                    contentDescription = "Active device",
-                    tint = palette.accent,
-                    modifier = Modifier.size(22.dp),
-                )
+            Text("Connect", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.accent)
+        }
+    }
+}
+
+@Composable
+private fun SavedDeviceRow(
+    device: SavedDevice,
+    status: ConnectionStatus,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    onRename: () -> Unit,
+    onForget: () -> Unit,
+) {
+    val palette = LocalRemotePalette.current
+    val active = status.endpoint == device.endpoint
+    val connected = active && status.phase == Phase.CONNECTED
+    val statusText = if (!active) {
+        "saved · tap to reconnect"
+    } else {
+        when (status.phase) {
+            Phase.CONNECTED -> "Connected"
+            Phase.CONNECTING -> "Connecting…"
+            Phase.RECONNECTING -> "Reconnecting…"
+            Phase.ERROR -> "Connection problem · tap to reconnect"
+            Phase.DISCONNECTED -> "Not connected · tap to reconnect"
+        }
+    }
+    val statusColor = if (!active) {
+        palette.contentMuted
+    } else {
+        when (status.phase) {
+            Phase.CONNECTED -> palette.accent
+            Phase.CONNECTING, Phase.RECONNECTING -> palette.warning
+            Phase.ERROR -> palette.danger
+            Phase.DISCONNECTED -> palette.contentMuted
+        }
+    }
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(20.dp),
+        color = palette.surfaceHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(start = 14.dp, top = 10.dp, end = 8.dp, bottom = 2.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DeviceIcon(active = connected)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(
+                        device.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        device.endpoint.toString(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.contentMuted,
+                        maxLines = 1,
+                    )
+                    Text(
+                        "${device.source.label} · ADB · $statusText",
+                        fontSize = 11.sp,
+                        color = statusColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (connected) {
+                    Icon(
+                        Icons.Rounded.CheckCircle,
+                        contentDescription = "Active device",
+                        tint = palette.accent,
+                        modifier = Modifier.size(22.dp),
+                    )
+                } else if (active && (status.phase == Phase.CONNECTING || status.phase == Phase.RECONNECTING)) {
+                    StatusDot(color = palette.warning, pulsing = true)
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    onClick = onRename,
+                    enabled = enabled,
+                    modifier = Modifier.semantics { contentDescription = "Rename ${device.name}" },
+                ) {
+                    Icon(
+                        Icons.Rounded.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text("Rename device", fontSize = 12.sp)
+                }
+                TextButton(
+                    onClick = onForget,
+                    enabled = enabled,
+                    modifier = Modifier.semantics { contentDescription = "Forget ${device.name}" },
+                ) {
+                    Icon(
+                        Icons.Rounded.DeleteOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text("Forget device", fontSize = 12.sp, color = palette.contentMuted)
+                }
             }
         }
     }

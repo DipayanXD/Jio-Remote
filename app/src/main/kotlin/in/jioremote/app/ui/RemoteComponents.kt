@@ -106,8 +106,7 @@ fun StatusDot(color: Color, pulsing: Boolean = false, size: Dp = 8.dp, modifier:
 @Composable
 fun RemoteTopBar(
     deviceLabel: String,
-    connected: Boolean,
-    connecting: Boolean,
+    phase: Phase,
     powerEnabled: Boolean,
     onSettings: () -> Unit,
     onDeviceClick: () -> Unit,
@@ -115,11 +114,13 @@ fun RemoteTopBar(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalRemotePalette.current
-    val dotColor = when {
-        connected -> palette.accent
-        connecting -> palette.accent
-        else -> palette.contentMuted
+    val dotColor = when (phase) {
+        Phase.CONNECTED -> palette.accent
+        Phase.CONNECTING, Phase.RECONNECTING -> palette.warning
+        Phase.ERROR -> palette.danger
+        Phase.DISCONNECTED -> palette.contentMuted
     }
+    val pulsing = phase == Phase.CONNECTING || phase == Phase.RECONNECTING
     Box(modifier.fillMaxWidth().height(60.dp)) {
         IconButton(
             onClick = onSettings,
@@ -142,7 +143,7 @@ fun RemoteTopBar(
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            StatusDot(dotColor, pulsing = connecting)
+            StatusDot(dotColor, pulsing = pulsing)
             Spacer(Modifier.width(8.dp))
             Text(
                 deviceLabel,
@@ -220,17 +221,19 @@ fun ConnectionStatusSection(
     val palette = LocalRemotePalette.current
     val connected = status.phase == Phase.CONNECTED
     val connecting = status.phase == Phase.CONNECTING
+    val reconnecting = status.phase == Phase.RECONNECTING
     val error = status.phase == Phase.ERROR
     val label = when (status.phase) {
         Phase.CONNECTED -> "Connected"
-        Phase.CONNECTING -> "Waiting for authorization…"
+        Phase.CONNECTING -> "Connecting…"
+        Phase.RECONNECTING -> "Reconnecting…"
         Phase.ERROR -> "Connection needs attention"
         Phase.DISCONNECTED -> "Not connected"
     }
     val labelColor = when {
         connected -> palette.accent
         error -> palette.danger
-        connecting -> palette.content
+        connecting || reconnecting -> palette.warning
         else -> palette.contentMuted
     }
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -241,11 +244,12 @@ fun ConnectionStatusSection(
         ) {
             StatusDot(
                 color = when {
-                    connected || connecting -> palette.accent
+                    connected -> palette.accent
                     error -> palette.danger
+                    connecting || reconnecting -> palette.warning
                     else -> palette.contentMuted
                 },
-                pulsing = connecting,
+                pulsing = connecting || reconnecting,
             )
             Spacer(Modifier.width(8.dp))
             Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = labelColor)
@@ -258,7 +262,7 @@ fun ConnectionStatusSection(
             Spacer(Modifier.height(2.dp))
             Button(
                 onClick = onConnect,
-                enabled = !busy && !connecting,
+                enabled = !busy && !connecting && !reconnecting,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = palette.accentContainer,
@@ -268,9 +272,13 @@ fun ConnectionStatusSection(
                 ),
                 contentPadding = PaddingValues(horizontal = 22.dp, vertical = 8.dp),
             ) {
-                Text("Connect to STB", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (reconnecting) "Reconnecting…" else "Connect to STB",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
-            if (connecting || error) {
+            if (connecting || reconnecting || error) {
                 Text(
                     status.message,
                     modifier = Modifier.padding(top = 6.dp, start = 24.dp, end = 24.dp),
