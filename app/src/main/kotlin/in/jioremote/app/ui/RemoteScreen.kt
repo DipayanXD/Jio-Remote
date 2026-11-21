@@ -9,6 +9,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -102,18 +103,18 @@ fun RemoteScreen(model: RemoteViewModel) {
     JioRemoteTheme(palette) {
         SystemBarAppearance(darkTheme = palette.dark)
         BoxWithConstraints(Modifier.fillMaxSize().background(palette.background)) {
-            val compact = maxHeight < 760.dp
-            val stageWidth = (maxWidth - 28.dp).coerceIn(280.dp, 334.dp)
-            // Fixed geometry in both modes keeps the mode pill, top bar and controls still while
-            // the pad and its mode-specific secondary keys change inside the stage.
-            val stageHeight = if (compact) 540.dp else 612.dp
-            val controlAreaHeight = 218.dp
-            val padAreaHeight = stageHeight - controlAreaHeight
-            val clickpadSize = minOf(stageWidth, if (compact) 232.dp else 272.dp)
-            val clickpadGap = if (compact) 18.dp else 23.dp
-            val clickpadTopGap = padAreaHeight - clickpadSize - clickpadGap
-            val touchpadTopGap = if (compact) 8.dp else 12.dp
-            val touchpadHeight = padAreaHeight - touchpadTopGap * 2
+            val compact = maxHeight < 740.dp
+            val stageWidth = (maxWidth - 32.dp).coerceIn(280.dp, 334.dp)
+            val padHeight = if (compact) 220.dp else 256.dp
+            val clickpadSize = padHeight
+            val keyHeight = if (compact) 46.dp else 52.dp
+            val rowGap = if (compact) 8.dp else 10.dp
+            val volumeHeight = if (compact) 40.dp else 44.dp
+            val secondaryControlsHeight = keyHeight * 2 + rowGap * 2 + volumeHeight
+            val statusToPadGap = if (compact) 6.dp else 10.dp
+            val padToControlsGap = if (compact) 8.dp else 12.dp
+            val controlsToToggleGap = if (compact) 8.dp else 12.dp
+            val bottomGap = if (compact) 8.dp else 16.dp
 
             // A restrained halo keeps the pale background from looking flat.
             Box(
@@ -139,6 +140,7 @@ fun RemoteScreen(model: RemoteViewModel) {
                     .statusBarsPadding()
                     .navigationBarsPadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Top,
             ) {
                 RemoteTopBar(
                     deviceLabel = deviceLabel,
@@ -149,93 +151,96 @@ fun RemoteScreen(model: RemoteViewModel) {
                     onPower = { powerDialog = true },
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
-                // Connected chrome is intentionally silent: the green dot by the device name is
-                // the only persistent connection indicator, matching the reference.
-                if (status.phase != Phase.CONNECTED) {
-                    Spacer(Modifier.height(4.dp))
-                    ConnectionStatusSection(
-                        status = status,
-                        busy = ui.busy,
-                        onConnect = model::connect,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                }
+                Spacer(Modifier.height(4.dp))
+                ConnectionStatusSection(
+                    status = status,
+                    busy = ui.busy,
+                    onConnect = model::connect,
+                )
+                Spacer(Modifier.height(statusToPadGap))
                 AnimatedContent(
                     targetState = ui.layout,
-                    modifier = Modifier.width(stageWidth).height(stageHeight).testTag("control-surface"),
+                    modifier = Modifier
+                        .width(stageWidth)
+                        .height(padHeight)
+                        .testTag("control-surface"),
                     contentAlignment = Alignment.Center,
                     transitionSpec = {
                         val direction = if (targetState == "Touchpad") 1 else -1
                         (
                             slideInHorizontally(tween(220)) { it / 8 * direction } + fadeIn(tween(220))
-                            ) togetherWith (
+                        ) togetherWith (
                             slideOutHorizontally(tween(160)) { -it / 8 * direction } + fadeOut(tween(140))
-                            )
+                        )
                     },
                     label = "remote layout",
                 ) { layout ->
-                    Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.fillMaxWidth().height(padAreaHeight)) {
-                            if (layout == "Touchpad") {
-                                Column(
-                                    Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-                                ) {
-                                    Spacer(Modifier.height(touchpadTopGap))
-                                    Touchpad(
-                                        input = input,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(touchpadHeight)
-                                            .testTag("touchpad"),
-                                    )
-                                }
-                            } else {
-                                Column(
-                                    Modifier.align(Alignment.TopCenter),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Spacer(Modifier.height(clickpadTopGap))
-                                    Clickpad(
-                                        size = clickpadSize,
-                                        input = input,
-                                        modifier = Modifier.testTag("clickpad"),
-                                    )
-                                    Spacer(Modifier.height(clickpadGap))
-                                }
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(controlAreaHeight)
-                                .testTag("secondary-controls"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (layout == "Touchpad") {
-                                TouchpadControls(
-                                    width = stageWidth,
-                                    input = input,
-                                    onApps = openApps,
-                                    modifier = Modifier.testTag("touchpad-controls"),
-                                )
-                            } else {
-                                ClickpadControls(
-                                    width = clickpadSize,
-                                    input = input,
-                                    onApps = openApps,
-                                    modifier = Modifier.testTag("clickpad-controls"),
-                                )
-                            }
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        if (layout == "Touchpad") {
+                            Touchpad(
+                                input = input,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("touchpad"),
+                            )
+                        } else {
+                            Clickpad(
+                                size = clickpadSize,
+                                input = input,
+                                modifier = Modifier.testTag("clickpad"),
+                            )
                         }
                     }
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(padToControlsGap))
+                AnimatedContent(
+                    targetState = ui.layout,
+                    modifier = Modifier
+                        .width(stageWidth)
+                        .height(secondaryControlsHeight)
+                        .testTag("secondary-controls"),
+                    contentAlignment = Alignment.Center,
+                    transitionSpec = {
+                        val direction = if (targetState == "Touchpad") 1 else -1
+                        (
+                            slideInHorizontally(tween(220)) { it / 8 * direction } + fadeIn(tween(220))
+                        ) togetherWith (
+                            slideOutHorizontally(tween(160)) { -it / 8 * direction } + fadeOut(tween(140))
+                        )
+                    },
+                    label = "secondary controls layout",
+                ) { layout ->
+                    if (layout == "Touchpad") {
+                        TouchpadControls(
+                            width = stageWidth,
+                            keyHeight = keyHeight,
+                            rowGap = rowGap,
+                            input = input,
+                            onApps = openApps,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("touchpad-controls"),
+                        )
+                    } else {
+                        ClickpadControls(
+                            width = stageWidth,
+                            keyHeight = keyHeight,
+                            rowGap = rowGap,
+                            input = input,
+                            onApps = openApps,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("clickpad-controls"),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(controlsToToggleGap))
                 LayoutToggle(
                     layout = ui.layout,
                     onChange = model::setLayout,
                     modifier = Modifier.testTag("mode-switch"),
                 )
-                Spacer(Modifier.height(if (compact) 8.dp else 10.dp))
+                Spacer(Modifier.height(bottomGap))
             }
             SnackbarHost(
                 hostState = feedback,

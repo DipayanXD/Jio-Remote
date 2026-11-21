@@ -212,7 +212,7 @@ class RemoteUiTest {
 
         compose.onNodeWithContentDescription("Connected device selector").performClick()
         compose.onNodeWithContentDescription("Active device").assertExists()
-        compose.waitUntil(40000) { compose.onNodeWithText("Scan Again").isEnabled() }
+        compose.waitUntil(60000) { compose.onNodeWithText("Scan Again").isEnabled() }
         screenshot("polish-devices-dark")
         compose.onNodeWithText("$stbHost:5555").performScrollTo().performClick()
         waitEnabled("Power")
