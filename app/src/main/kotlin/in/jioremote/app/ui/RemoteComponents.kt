@@ -28,13 +28,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.GridView
@@ -70,6 +72,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -120,7 +123,7 @@ fun RemoteTopBar(
         Phase.DISCONNECTED -> palette.contentMuted
     }
     val pulsing = phase == Phase.CONNECTING || phase == Phase.RECONNECTING
-    Box(modifier.fillMaxWidth().height(60.dp)) {
+    Box(modifier.fillMaxWidth().height(48.dp)) {
         IconButton(
             onClick = onSettings,
             modifier = Modifier.align(Alignment.CenterStart).size(48.dp),
@@ -198,15 +201,15 @@ private fun PowerButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifie
                 .scale(scale)
                 .alpha(if (enabled) 1f else 0.4f)
                 .clip(CircleShape)
-                .background(palette.accentContainer)
-                .border(1.dp, palette.accent.copy(alpha = 0.32f), CircleShape),
+                .background(Brush.verticalGradient(listOf(palette.keyTop, palette.keyBottom)))
+                .border(0.75.dp, Color.Black.copy(alpha = 0.38f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 Icons.Rounded.PowerSettingsNew,
                 contentDescription = null,
-                modifier = Modifier.size(22.dp),
-                tint = palette.accent,
+                modifier = Modifier.size(20.dp),
+                tint = palette.accentBright,
             )
         }
     }
@@ -219,64 +222,64 @@ fun ConnectionStatusSection(
     onConnect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // The reference chrome keeps a connected remote free of duplicate status copy: the green
+    // dot beside the device name is the only connected indicator. Transient and error phases
+    // still need their label and action, so they keep this row.
+    if (status.phase == Phase.CONNECTED) return
+
     val palette = LocalRemotePalette.current
-    val connected = status.phase == Phase.CONNECTED
     val connecting = status.phase == Phase.CONNECTING
     val reconnecting = status.phase == Phase.RECONNECTING
     val error = status.phase == Phase.ERROR
     val label = when (status.phase) {
-        Phase.CONNECTED -> "Connected"
         Phase.CONNECTING -> "Connecting…"
         Phase.RECONNECTING -> "Reconnecting…"
         Phase.ERROR -> "Connection needs attention"
-        Phase.DISCONNECTED -> "Not connected"
+        else -> "Not connected"
     }
     val labelColor = when {
-        connected -> palette.accent
         error -> palette.danger
         connecting || reconnecting -> palette.warning
         else -> palette.contentMuted
     }
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
-            modifier = Modifier.heightIn(min = 28.dp),
+            modifier = Modifier.heightIn(min = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
             Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = labelColor)
         }
-        if (!connected) {
-            Spacer(Modifier.height(2.dp))
-            Button(
-                onClick = onConnect,
-                enabled = !busy && !connecting && !reconnecting,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.accentContainer,
-                    contentColor = palette.accentContent,
-                    disabledContainerColor = palette.accentContainer.copy(alpha = 0.4f),
-                    disabledContentColor = palette.accentContent.copy(alpha = 0.5f),
-                ),
-                contentPadding = PaddingValues(horizontal = 22.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    if (reconnecting) "Reconnecting…" else "Connect to STB",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            if (connecting || reconnecting || error) {
-                Text(
-                    status.message,
-                    modifier = Modifier.padding(top = 6.dp, start = 24.dp, end = 24.dp),
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    color = if (error) palette.danger else palette.contentMuted,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        Spacer(Modifier.height(2.dp))
+        Button(
+            onClick = onConnect,
+            enabled = !busy && !connecting && !reconnecting,
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = palette.accentContainer,
+                contentColor = palette.accentContent,
+                disabledContainerColor = palette.accentContainer.copy(alpha = 0.4f),
+                disabledContentColor = palette.accentContent.copy(alpha = 0.5f),
+            ),
+            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 8.dp),
+        ) {
+            Text(
+                if (reconnecting) "Reconnecting…" else "Connect to STB",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        if (connecting || reconnecting || error) {
+            Text(
+                status.message,
+                modifier = Modifier.padding(top = 6.dp, start = 24.dp, end = 24.dp),
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                color = if (error) palette.danger else palette.contentMuted,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -350,11 +353,16 @@ fun RemoteKey(
     Box(
         modifier = modifier
             .scale(scale)
-            .alpha(if (enabled) 1f else 0.42f)
-            .shadow(6.dp, shape)
+            .alpha(if (enabled) 1f else 0.4f)
+            .shadow(
+                elevation = 7.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = if (palette.dark) 0.45f else 0.22f),
+                spotColor = Color.Black.copy(alpha = if (palette.dark) 0.55f else 0.32f),
+            )
             .clip(shape)
             .background(palette.remoteKey)
-            .border(0.5.dp, palette.outline.copy(alpha = 0.65f), shape)
+            .border(0.75.dp, Color.Black.copy(alpha = if (palette.dark) 0.42f else 0.3f), shape)
             .clickable(
                 enabled = enabled,
                 role = Role.Button,
@@ -362,9 +370,19 @@ fun RemoteKey(
                 indication = ripple(color = palette.keyContent.copy(alpha = 0.4f)),
                 onClick = onClick,
             )
-            .semantics { contentDescription = label },
+            .semantics {
+                contentDescription = label
+                if (!enabled) disabled()
+            },
         contentAlignment = Alignment.Center,
     ) {
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.05f), Color.Transparent, Color.Black.copy(alpha = 0.05f)),
+                ),
+            ),
+        )
         Box(Modifier.padding(6.dp), contentAlignment = Alignment.Center) { content() }
     }
 }
@@ -414,12 +432,12 @@ fun AppsKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier
 
 @Composable
 fun BackKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(22.dp)) {
-    RemoteIconKey("Back", Icons.AutoMirrored.Rounded.ArrowBack, enabled, onClick, modifier, shape)
+    RemoteIconKey("Back", Icons.AutoMirrored.Rounded.KeyboardArrowLeft, enabled, onClick, modifier, shape)
 }
 
 @Composable
 fun HomeKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(22.dp)) {
-    RemoteIconKey("Home", Icons.Rounded.Tv, enabled, onClick, modifier, shape)
+    RemoteIconKey("Home", Icons.Outlined.Tv, enabled, onClick, modifier, shape)
 }
 
 @Composable
@@ -429,14 +447,11 @@ private fun Seek15Glyph(forward: Boolean, color: Color) {
             Icons.Rounded.Refresh,
             contentDescription = null,
             modifier = Modifier
-                .size(30.dp)
-                .graphicsLayer {
-                    rotationZ = if (forward) 0f else 180f
-                    scaleY = if (forward) 1f else -1f
-                },
+                .size(31.dp)
+                .graphicsLayer { rotationZ = if (forward) 0f else 180f },
             tint = color,
         )
-        Text("15", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = color)
+        Text("15", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = color)
     }
 }
 
@@ -449,12 +464,20 @@ fun Seek15Key(
     val label = if (forward) "Seek forward 15 seconds (unsupported)" else "Seek back 15 seconds (unsupported)"
     val palette = LocalRemotePalette.current
     Box(
-        modifier = modifier.clip(shape).background(palette.surface.copy(alpha = 0.6f))
+        modifier = modifier
+            .alpha(0.52f)
+            .shadow(3.dp, shape, ambientColor = Color.Black.copy(alpha = 0.18f))
+            .clip(shape)
+            .background(palette.remoteKey)
+            .border(0.75.dp, Color.Black.copy(alpha = 0.22f), shape)
             .clickable(enabled = false, role = Role.Button, onClick = {})
-            .semantics { contentDescription = label },
+            .semantics {
+                contentDescription = label
+                disabled()
+            },
         contentAlignment = Alignment.Center,
     ) {
-        Seek15Glyph(forward, palette.contentMuted.copy(alpha = 0.38f))
+        Seek15Glyph(forward, palette.keyContent.copy(alpha = 0.6f))
     }
 }
 
@@ -467,16 +490,24 @@ private fun BoxScope.ClickpadDirection(
     label: String,
     alignment: Alignment,
     command: RemoteCommand,
-    size: Dp,
+    ring: Dp,
     input: RemoteInputController,
 ) {
     val palette = LocalRemotePalette.current
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
+    // Keep the visible dot centred in the 15% ring while still exposing a 48 dp touch target.
+    val target = maxOf(ring, 48.dp)
+    val outward = ring / 2 - target / 2
+    val placement = when (alignment) {
+        Alignment.TopCenter -> Modifier.align(alignment).offset(y = outward)
+        Alignment.BottomCenter -> Modifier.align(alignment).offset(y = -outward)
+        Alignment.CenterStart -> Modifier.align(alignment).offset(x = outward)
+        else -> Modifier.align(alignment).offset(x = -outward)
+    }
     Box(
-        modifier = Modifier
-            .align(alignment)
-            .size(size)
+        modifier = placement
+            .size(target)
             .clip(CircleShape)
             .clickable(
                 enabled = input.enabled,
@@ -488,13 +519,13 @@ private fun BoxScope.ClickpadDirection(
         contentAlignment = Alignment.Center,
     ) {
         if (pressed) {
-            Box(Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.07f)))
+            Box(Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.07f)))
         }
         Box(
             Modifier
-                .size(if (pressed) 7.dp else 5.dp)
+                .size(if (pressed) 6.5.dp else 5.dp)
                 .clip(CircleShape)
-                .background(palette.keyContent.copy(alpha = if (input.enabled) 0.85f else 0.35f)),
+                .background(palette.keyContent.copy(alpha = if (input.enabled) 0.92f else 0.35f)),
         )
     }
 }
@@ -506,22 +537,31 @@ fun Clickpad(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalRemotePalette.current
-    val ring = (size * 0.19f).coerceAtLeast(48.dp)
-    val center = size - ring * 2
+    // Measured from the reference: the centre disc is 70% of the outer diameter, leaving a
+    // 15% ring on each side with the four indicator dots centred in that band.
+    val ring = size * 0.15f
+    val center = size * 0.70f
     Box(
         modifier = modifier
             .size(size)
-            .shadow(20.dp, CircleShape)
+            .shadow(
+                elevation = 18.dp,
+                shape = CircleShape,
+                ambientColor = Color.Black.copy(alpha = if (palette.dark) 0.55f else 0.24f),
+                spotColor = Color.Black.copy(alpha = if (palette.dark) 0.65f else 0.32f),
+            )
             .clip(CircleShape)
             .background(palette.padRing)
-            .border(0.5.dp, palette.outline.copy(alpha = 0.6f), CircleShape),
+            .border(1.dp, Color.Black.copy(alpha = if (palette.dark) 0.45f else 0.3f), CircleShape),
     ) {
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.06f), Color.Transparent, Color.Black.copy(alpha = 0.12f)),
+                        0f to Color.White.copy(alpha = 0.06f),
+                        0.45f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.10f),
                     ),
                 ),
         )
@@ -533,17 +573,29 @@ fun Clickpad(
             modifier = Modifier
                 .align(Alignment.Center)
                 .size(center)
-                .shadow(10.dp, CircleShape)
+                .shadow(
+                    elevation = 8.dp,
+                    shape = CircleShape,
+                    ambientColor = Color.Black.copy(alpha = if (palette.dark) 0.5f else 0.2f),
+                    spotColor = Color.Black.copy(alpha = if (palette.dark) 0.55f else 0.25f),
+                )
                 .clip(CircleShape)
                 .background(palette.padCenter)
-                .border(1.dp, Color.Black.copy(alpha = if (palette.dark) 0.5f else 0.32f), CircleShape)
+                .border(1.5.dp, Color.Black.copy(alpha = if (palette.dark) 0.55f else 0.45f), CircleShape)
                 .remoteGestures(input)
                 .semantics { contentDescription = "OK" },
             contentAlignment = Alignment.Center,
         ) {
+            // Dark at the top, subtly lighter at the bottom: the reference centre is an
+            // inverted gradient compared with the surrounding ring.
             Box(
                 Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.055f), Color.Transparent)),
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.16f),
+                        0.4f to Color.Transparent,
+                        0.82f to Color.Transparent,
+                        1f to Color.White.copy(alpha = 0.035f),
+                    ),
                 ),
             )
         }
@@ -560,20 +612,27 @@ fun Touchpad(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalRemotePalette.current
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(32.dp)
     Box(
         modifier = modifier
-            .shadow(18.dp, shape)
+            .shadow(
+                elevation = 16.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = if (palette.dark) 0.5f else 0.2f),
+                spotColor = Color.Black.copy(alpha = if (palette.dark) 0.6f else 0.28f),
+            )
             .clip(shape)
             .background(palette.padRing)
-            .border(0.5.dp, palette.outline.copy(alpha = 0.55f), shape)
+            .border(0.75.dp, Color.Black.copy(alpha = if (palette.dark) 0.45f else 0.28f), shape)
             .remoteGestures(input)
             .semantics { contentDescription = "Touch surface" },
     ) {
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.045f), Color.Transparent, Color.Black.copy(alpha = 0.10f)),
+                    0f to Color.White.copy(alpha = 0.04f),
+                    0.45f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = 0.07f),
                 ),
             ),
         )
@@ -586,24 +645,69 @@ fun Touchpad(
             Box(
                 Modifier
                     .align(alignment)
-                    .padding(20.dp)
-                    .size(4.dp)
+                    .padding(14.dp)
+                    .size(4.5.dp)
                     .clip(CircleShape)
-                    .background(palette.keyContent.copy(alpha = if (input.enabled) 0.75f else 0.28f)),
+                    .background(palette.keyContent.copy(alpha = if (input.enabled) 0.85f else 0.28f)),
             )
         }
     }
 }
 
+/**
+ * Clickpad controls follow the reference two-column grid: Back and Home on one rounded row,
+ * then Play/Pause and Apps stacked beside a full-height vertical volume rocker.
+ */
 @Composable
-fun SecondaryControls(
+fun ClickpadControls(
     width: Dp,
     input: RemoteInputController,
     onApps: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.width(width), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(modifier.width(width), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        Row(
+            Modifier.fillMaxWidth().height(63.dp),
+            horizontalArrangement = Arrangement.spacedBy(15.dp),
+        ) {
+            BackKey(input.enabled, { input.key(RemoteCommand.BACK) }, Modifier.weight(1f).fillMaxHeight(), shape)
+            HomeKey(input.enabled, { input.key(RemoteCommand.HOME) }, Modifier.weight(1f).fillMaxHeight(), shape)
+        }
+        Row(
+            Modifier.fillMaxWidth().height(140.dp),
+            horizontalArrangement = Arrangement.spacedBy(15.dp),
+        ) {
+            Column(
+                Modifier.weight(1f).fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(15.dp),
+            ) {
+                PlayPauseKey(
+                    input.enabled,
+                    { input.key(RemoteCommand.PLAY_PAUSE) },
+                    Modifier.weight(1f).fillMaxWidth(),
+                    shape,
+                )
+                AppsKey(input.enabled, onApps, Modifier.weight(1f).fillMaxWidth(), shape)
+            }
+            VerticalVolumeRocker(input = input, modifier = Modifier.weight(1f).fillMaxHeight())
+        }
+    }
+}
+
+/**
+ * Touchpad controls keep the reference's two rows of four circular keys. The 15-second seek
+ * keys remain visible but disabled, with an explicit unsupported label and dimmed surface.
+ */
+@Composable
+fun TouchpadControls(
+    width: Dp,
+    input: RemoteInputController,
+    onApps: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.width(width)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             BackKey(input.enabled, { input.key(RemoteCommand.BACK) }, Modifier.weight(1f).aspectRatio(1f), CircleShape)
             HomeKey(input.enabled, { input.key(RemoteCommand.HOME) }, Modifier.weight(1f).aspectRatio(1f), CircleShape)
             PlayPauseKey(
@@ -614,7 +718,8 @@ fun SecondaryControls(
             )
             AppsKey(input.enabled, onApps, Modifier.weight(1f).aspectRatio(1f), CircleShape)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             RemoteIconKey(
                 "Previous", Icons.Rounded.SkipPrevious, input.enabled,
                 { input.key(RemoteCommand.MEDIA_PREVIOUS) }, Modifier.weight(1f).aspectRatio(1f), CircleShape,
@@ -626,6 +731,7 @@ fun SecondaryControls(
                 { input.key(RemoteCommand.MEDIA_NEXT) }, Modifier.weight(1f).aspectRatio(1f), CircleShape,
             )
         }
+        Spacer(Modifier.height(8.dp))
         HorizontalVolumeRocker(input = input, modifier = Modifier.fillMaxWidth())
     }
 }
@@ -659,15 +765,50 @@ private fun VolumeButton(
 }
 
 @Composable
+fun VerticalVolumeRocker(input: RemoteInputController, modifier: Modifier = Modifier) {
+    val palette = LocalRemotePalette.current
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        modifier = modifier
+            .shadow(
+                elevation = 7.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = if (palette.dark) 0.45f else 0.22f),
+                spotColor = Color.Black.copy(alpha = if (palette.dark) 0.55f else 0.32f),
+            )
+            .clip(shape)
+            .background(palette.remoteKey)
+            .border(0.75.dp, Color.Black.copy(alpha = if (palette.dark) 0.42f else 0.3f), shape),
+    ) {
+        VolumeButton(
+            "Volume up", Icons.Rounded.Add, input.enabled,
+            { input.key(RemoteCommand.VOLUME_UP) },
+            Modifier.weight(1f).fillMaxWidth(),
+        )
+        VolumeButton(
+            "Volume down", Icons.Rounded.Remove, input.enabled,
+            { input.key(RemoteCommand.VOLUME_DOWN) },
+            Modifier.weight(1f).fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
 fun HorizontalVolumeRocker(input: RemoteInputController, modifier: Modifier = Modifier) {
     val palette = LocalRemotePalette.current
+    val shape = RoundedCornerShape(22.dp)
     Row(
         modifier = modifier
-            .height(54.dp)
-            .shadow(6.dp, RoundedCornerShape(27.dp))
-            .clip(RoundedCornerShape(27.dp))
+            .height(44.dp)
+            .shadow(
+                elevation = 7.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = if (palette.dark) 0.45f else 0.22f),
+                spotColor = Color.Black.copy(alpha = if (palette.dark) 0.55f else 0.32f),
+            )
+            .clip(shape)
             .background(palette.remoteKey)
-            .border(0.5.dp, palette.outline.copy(alpha = 0.65f), RoundedCornerShape(27.dp)),
+            .border(0.75.dp, Color.Black.copy(alpha = if (palette.dark) 0.42f else 0.3f), shape),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         VolumeButton(

@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
+import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assume.assumeTrue
 import org.junit.Assert.assertEquals
@@ -35,15 +36,28 @@ class RemoteUiTest {
         }
     }
 
-    private fun theme(name: String) {
-        compose.onNodeWithContentDescription("Connection settings").performClick()
-        compose.onNodeWithText(name).performClick()
+    /**
+     * Dismissing the settings sheet after text entry is IME-timing sensitive: the Done button
+     * can be tapped while the keyboard is still animating out. Close the keyboard first, then
+     * wait for the sheet's diagnostics section to leave the tree before touching the main screen.
+     */
+    private fun closeSettings() {
+        Espresso.closeSoftKeyboard()
         compose.onNodeWithText("Done").performScrollTo().performClick()
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithText("Connection diagnostics").fetchSemanticsNodes().isEmpty()
+        }
         compose.waitForIdle()
     }
 
-    private fun layout(name: String) {
+    private fun theme(name: String) {
+        compose.onNodeWithContentDescription("Connection settings").performScrollTo().performClick()
         compose.onNodeWithText(name).performClick()
+        closeSettings()
+    }
+
+    private fun layout(name: String) {
+        compose.onNodeWithText(name).performScrollTo().performClick()
         compose.waitForIdle()
     }
 
@@ -51,7 +65,7 @@ class RemoteUiTest {
         compose.onNodeWithContentDescription(label).performClick()
         Thread.sleep(350) // real transport completion is covered by DeviceSmokeTest
         compose.onNodeWithText("$command sent").assertDoesNotExist()
-        compose.onNodeWithText("Connected").assertExists()
+        compose.onNodeWithContentDescription("Power").assertIsEnabled()
         waitEnabled(label)
     }
 
@@ -59,7 +73,7 @@ class RemoteUiTest {
         compose.onNodeWithContentDescription(label).performTouchInput(block)
         Thread.sleep(350) // real transport completion is covered by DeviceSmokeTest
         compose.onNodeWithText("$command sent").assertDoesNotExist()
-        compose.onNodeWithText("Connected").assertExists()
+        compose.onNodeWithContentDescription("Power").assertIsEnabled()
         waitEnabled(label)
     }
 
@@ -80,7 +94,7 @@ class RemoteUiTest {
         compose.onNodeWithContentDescription("Seek back 15 seconds (unsupported)").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Seek forward 15 seconds (unsupported)").assertIsNotEnabled()
 
-        compose.onNodeWithContentDescription("Connected device selector").performClick()
+        compose.onNodeWithContentDescription("Connected device selector").performScrollTo().performClick()
         waitText("Your devices")
         waitText("SAVED")
         compose.onNodeWithText("10.0.0.10:5555").assertExists()
@@ -93,7 +107,7 @@ class RemoteUiTest {
         compose.onNodeWithText("Check TCP").assertExists()
         compose.onNodeWithText("Dark").assertExists()
         compose.onNodeWithText("Light").assertExists()
-        compose.onNodeWithText("Done").performScrollTo().performClick()
+        closeSettings()
         layout("Clickpad")
     }
 
@@ -109,7 +123,7 @@ class RemoteUiTest {
         }
         compose.onNodeWithContentDescription("Connection settings").performClick()
         compose.onNodeWithText("Light").assertIsSelected()
-        compose.onNodeWithText("Done").performScrollTo().performClick()
+        closeSettings()
         theme("Dark")
         layout("Clickpad")
     }
@@ -139,13 +153,12 @@ class RemoteUiTest {
         assumeTrue(args.getString("polishCapture") == "true")
         waitText("Connect to STB")
         theme("Light")
-        layout("Clickpad")
         compose.onNodeWithContentDescription("Connection settings").performClick()
         compose.onNodeWithText("STB IP address").performTextReplacement(args.getString("stbHost") ?: "10.0.0.10")
-        compose.onNodeWithText("Done").performScrollTo().performClick()
+        closeSettings()
         compose.onNodeWithText("Connect to STB").performClick()
-        waitText("Connected")
         waitEnabled("Power")
+        layout("Clickpad")
         val prefix = args.getString("capturePrefix") ?: "polish-after"
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val launcher = context.packageManager.getApplicationIcon(context.packageName)
@@ -155,14 +168,18 @@ class RemoteUiTest {
         File(context.getExternalFilesDir(null), "$prefix-launcher.png").outputStream().use {
             icon.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
+        compose.onNodeWithText("Clickpad").assertIsSelected()
         screenshot("$prefix-clickpad-light")
         layout("Touchpad")
+        compose.onNodeWithText("Touchpad").assertIsSelected()
         screenshot("$prefix-touchpad-light")
         compose.onNodeWithContentDescription("Apps").performClick()
         compose.waitUntil(40000) { compose.onNodeWithContentDescription("Refresh apps").isEnabled() }
         screenshot("$prefix-apps-light")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Flow Launcher"))
-        compose.onNodeWithContentDescription("Open Flow Launcher").performClick()
+        compose.waitForIdle()
+        Thread.sleep(500)
+        compose.onNode(hasText("Flow Launcher")).performClick()
         waitText("Opened Flow Launcher")
         compose.onNodeWithContentDescription("Connected device selector").performClick()
         compose.onNodeWithContentDescription("Active device").assertExists()
@@ -174,11 +191,10 @@ class RemoteUiTest {
         waitText("Connect to STB")
         compose.onNodeWithContentDescription("Connection settings").performClick()
         compose.onNodeWithText("STB IP address").performTextReplacement(stbHost)
-        compose.onNodeWithText("Done").performScrollTo().performClick()
+        closeSettings()
         theme("Dark")
         layout("Clickpad")
         compose.onNodeWithText("Connect to STB").performClick()
-        waitText("Connected")
         waitEnabled("Power")
 
         listOf(
@@ -199,13 +215,11 @@ class RemoteUiTest {
         compose.waitUntil(40000) { compose.onNodeWithText("Scan Again").isEnabled() }
         screenshot("polish-devices-dark")
         compose.onNodeWithText("$stbHost:5555").performScrollTo().performClick()
-        waitText("Connected")
         waitEnabled("Power")
 
         // Returning to the app must run a real session health check, not keep a stale green state.
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        waitText("Connected")
         waitEnabled("Power")
         Log.i("JioRemoteTest", "resume health check: still Connected after ON_STOP/ON_RESUME")
 
@@ -227,7 +241,9 @@ class RemoteUiTest {
         compose.onNodeWithContentDescription("Keyboard unavailable").assertIsNotEnabled()
         screenshot("polish-apps-dark")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Flow Launcher"))
-        compose.onNodeWithContentDescription("Open Flow Launcher").performClick()
+        compose.waitForIdle()
+        Thread.sleep(500)
+        compose.onNode(hasText("Flow Launcher")).performClick()
         waitText("Opened Flow Launcher")
         compose.waitUntil(15000) { compose.onAllNodesWithText("Opened Flow Launcher").fetchSemanticsNodes().isEmpty() }
 
@@ -239,7 +255,7 @@ class RemoteUiTest {
 
         compose.onNodeWithContentDescription("Connection settings").performClick()
         compose.onNodeWithText("Disconnect").performScrollTo().performClick()
-        compose.onNodeWithText("Done").performScrollTo().performClick()
+        closeSettings()
         waitText("Not connected")
     }
 }

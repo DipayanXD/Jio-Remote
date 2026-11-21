@@ -1,10 +1,10 @@
-# UI polish — 13 November 2026
+# UI polish — 22 November 2026
 
 Focused polish of the existing Compose remote. The light/dark palettes, pad styling, haptics and gesture implementation are retained.
 
 ## Changes
 
-- Both modes now share the top bar, connection row, fixed-height control container (250 dp on compact screens, 290 dp otherwise), secondary controls, mode pill and bottom safe-area spacing. The circular pad is centered in that container; only the pad transitions. Both modes reuse the existing Touchpad control rows and horizontal volume rocker.
+- Both modes now share a fixed 612 dp stage (540 dp compact) with a fixed 218 dp control area and a fixed 334 dp width, so the top bar, control area, mode pill and bottom spacing never move when switching modes. Clickpad is a circular Apple-style directional pad with a 15% ring, 70% centre disc and four 5 dp indicator dots; Touchpad is a distinct tall rounded-rectangle surface with its own four dots. Clickpad uses a rounded-rect Back/Home row plus a Play/Pause + Apps column beside a vertical volume rocker; Touchpad uses two rows of round keys plus a horizontal volume rocker. Only the pad and its mode-specific controls change when switching.
 - Mode tabs have fixed widths and selected accessibility semantics. A regression check caught and eliminated a one-pixel pill-width shift from changing font weight. Compact clickpad direction targets are at least 48 dp.
 - Removed persistent command captions and gesture hints. Navigation/media commands retain haptics and press feedback. Successful launches, command errors and queue-full feedback use one-shot snackbars. Connection/reconnection phases remain visible while relevant; detailed diagnostics stay in Settings.
 - Simplified the connected row to one short label, with one status dot beside the device name. IP/port details remain in Devices and Settings. Long device names truncate within the top bar.
