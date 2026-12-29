@@ -155,7 +155,13 @@ fun RemoteScreen(model: RemoteViewModel) {
                 ConnectionStatusSection(
                     status = status,
                     busy = ui.busy,
-                    onConnect = model::connect,
+                    onConnect = {
+                        if (ui.host.isBlank() && activeDevice == null) {
+                            openDevices()
+                        } else {
+                            model.connect()
+                        }
+                    },
                 )
                 Spacer(Modifier.height(statusToPadGap))
                 AnimatedContent(

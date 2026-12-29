@@ -27,9 +27,11 @@ class DeviceSmokeTest {
     @Test fun realStbCommands() = runBlocking {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue(args.getString("realStb") == "true")
+        val stbHost = args.getString("stbHost")
+        assumeTrue("Pass -e stbHost <ip> to run real STB smoke test", !stbHost.isNullOrBlank())
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val backend = AdbRemoteBackend(SecureIdentity(context))
-        val endpoint = Endpoint(args.getString("stbHost") ?: "10.0.0.10", 5555)
+        val endpoint = Endpoint(stbHost!!, 5555)
         try {
             Log.i("JioRemoteTest", backend.checkTcp(endpoint))
             backend.connect(endpoint)

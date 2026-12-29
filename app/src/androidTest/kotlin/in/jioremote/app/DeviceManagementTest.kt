@@ -43,7 +43,8 @@ class DeviceManagementTest {
     @Test fun renameForgetSavedDeviceAndResumeHealthCheck() {
         assumeTrue(arguments.getString("realUi") == "true")
         val settings = ConnectionSettings(context)
-        val stbHost = arguments.getString("stbHost") ?: "10.0.0.10"
+        val stbHost = arguments.getString("stbHost")
+        assumeTrue("Pass -e stbHost <ip> to run hardware device management test", !stbHost.isNullOrBlank())
         val original = runBlocking { settings.savedDevices().firstOrNull { it.endpoint.host == stbHost } }
         assumeTrue("A saved STB record is required", original != null)
         val saved = original!!

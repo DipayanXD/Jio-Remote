@@ -189,7 +189,7 @@ fun SettingsSheet(
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(activeName, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "${ui.host}:${ui.port}",
+                        if (ui.host.isBlank()) "No IP configured" else "${ui.host}:${ui.port}",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.contentMuted,
                     )
@@ -219,6 +219,7 @@ fun SettingsSheet(
                 value = ui.host,
                 onValueChange = model::editHost,
                 label = { Text("STB IP address") },
+                placeholder = { Text("192.168.1.50") },
                 singleLine = true,
                 enabled = !ui.busy,
                 modifier = Modifier.weight(1.75f),
@@ -228,6 +229,7 @@ fun SettingsSheet(
                 value = ui.port,
                 onValueChange = model::editPort,
                 label = { Text("ADB port") },
+                placeholder = { Text("5555") },
                 singleLine = true,
                 enabled = !ui.busy,
                 modifier = Modifier.weight(1f),

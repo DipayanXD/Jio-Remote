@@ -16,7 +16,7 @@ import java.io.File
 class RemoteUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-    private val stbHost get() = InstrumentationRegistry.getArguments().getString("stbHost") ?: "10.0.0.10"
+    private val stbHost get() = InstrumentationRegistry.getArguments().getString("stbHost")
 
     private fun waitText(text: String) = compose.waitUntil(40000) {
         compose.onAllNodesWithText(text, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
@@ -97,7 +97,6 @@ class RemoteUiTest {
         compose.onNodeWithContentDescription("Connected device selector").performScrollTo().performClick()
         waitText("Your devices")
         waitText("SAVED")
-        compose.onNodeWithText("10.0.0.10:5555").assertExists()
         compose.onNodeWithText("Scan Again").assertExists()
         compose.onNodeWithContentDescription("Active device").assertDoesNotExist()
         compose.onNodeWithText("Connect by IP address").performScrollTo().performClick()
@@ -151,10 +150,12 @@ class RemoteUiTest {
     @Test fun capturePolishComparison() {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue(args.getString("polishCapture") == "true")
+        val targetHost = args.getString("stbHost")
+        assumeTrue("Pass -e stbHost <ip> to capture polish comparison", !targetHost.isNullOrBlank())
         waitText("Connect to STB")
         theme("Light")
         compose.onNodeWithContentDescription("Connection settings").performClick()
-        compose.onNodeWithText("STB IP address").performTextReplacement(args.getString("stbHost") ?: "10.0.0.10")
+        compose.onNodeWithText("STB IP address").performTextReplacement(targetHost!!)
         closeSettings()
         compose.onNodeWithText("Connect to STB").performClick()
         waitEnabled("Power")
@@ -188,9 +189,11 @@ class RemoteUiTest {
 
     @Test fun realStbThroughBothLayouts() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("realUi") == "true")
+        val targetHost = stbHost
+        assumeTrue("Pass -e stbHost <ip> to run real UI test", !targetHost.isNullOrBlank())
         waitText("Connect to STB")
         compose.onNodeWithContentDescription("Connection settings").performClick()
-        compose.onNodeWithText("STB IP address").performTextReplacement(stbHost)
+        compose.onNodeWithText("STB IP address").performTextReplacement(targetHost!!)
         closeSettings()
         theme("Dark")
         layout("Clickpad")
@@ -214,7 +217,7 @@ class RemoteUiTest {
         compose.onNodeWithContentDescription("Active device").assertExists()
         compose.waitUntil(60000) { compose.onNodeWithText("Scan Again").isEnabled() }
         screenshot("polish-devices-dark")
-        compose.onNodeWithText("$stbHost:5555").performScrollTo().performClick()
+        compose.onNodeWithText("$targetHost:5555").performScrollTo().performClick()
         waitEnabled("Power")
 
         // Returning to the app must run a real session health check, not keep a stale green state.

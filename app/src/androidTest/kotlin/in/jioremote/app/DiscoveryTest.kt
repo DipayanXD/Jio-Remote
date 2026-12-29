@@ -51,14 +51,14 @@ class DiscoveryTest {
             assertReachable(device)
         }
 
-        val stbHost = arguments.getString("stbHost") ?: "10.0.0.10"
-        if (stbHost in allowedHosts) {
+        val stbHost = arguments.getString("stbHost")
+        if (!stbHost.isNullOrBlank() && stbHost in allowedHosts) {
             assertTrue(
                 "The configured STB $stbHost was not found by the confirmed probe: ${outcome.devices}",
                 outcome.devices.any { it.endpoint.host == stbHost },
             )
         } else {
-            Log.i("JioRemoteTest", "Configured STB $stbHost is outside ${subnet.cidr}; probe assertion skipped")
+            Log.i("JioRemoteTest", "No in-scope stbHost configured for ${subnet.cidr}; probe target assertion skipped")
         }
     }
 

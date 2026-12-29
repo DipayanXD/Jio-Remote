@@ -2,14 +2,18 @@ package `in`.jioremote.core
 
 import kotlinx.coroutines.flow.StateFlow
 
-data class Endpoint(val host: String = "10.0.0.10", val port: Int = 5555) {
+data class Endpoint(val host: String, val port: Int = DEFAULT_PORT) {
     init {
         require(host.split('.').let { parts -> parts.size == 4 && parts.all { p ->
             p.isNotEmpty() && p.all(Char::isDigit) && p.toIntOrNull() in 0..255
-        } }) { "Enter a valid IPv4 address, for example 10.0.0.10." }
+        } }) { "Enter a valid IPv4 address, for example 192.168.1.50." }
         require(port in 1..65535) { "Port must be between 1 and 65535." }
     }
     override fun toString() = "$host:$port"
+
+    companion object {
+        const val DEFAULT_PORT = 5555
+    }
 }
 
 enum class RemoteCommand(val keyCode: Int) {

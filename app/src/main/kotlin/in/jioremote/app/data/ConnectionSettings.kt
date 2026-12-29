@@ -29,11 +29,12 @@ class ConnectionSettings(private val context: Context) {
     suspend fun saveAppearance(value: String) { context.settings.edit { it[appearance] = value } }
     suspend fun saveLayout(value: String) { context.settings.edit { it[layout] = value } }
 
-    suspend fun load(): Endpoint {
+    suspend fun load(): Endpoint? {
         val preferences = context.settings.data.first()
+        val savedHost = preferences[host]?.takeIf { it.isNotBlank() } ?: return null
         return runCatching {
-            Endpoint(preferences[host] ?: "10.0.0.10", preferences[port] ?: 5555)
-        }.getOrDefault(Endpoint())
+            Endpoint(savedHost, preferences[port] ?: Endpoint.DEFAULT_PORT)
+        }.getOrNull()
     }
 
     /**
@@ -53,15 +54,17 @@ class ConnectionSettings(private val context: Context) {
                 return@edit
             }
 
-            val current = runCatching {
-                Endpoint(preferences[host] ?: "10.0.0.10", preferences[port] ?: 5555)
-            }.getOrDefault(Endpoint())
+            val current = preferences[host]?.takeIf { it.isNotBlank() }?.let { savedHost ->
+                runCatching {
+                    Endpoint(savedHost, preferences[port] ?: Endpoint.DEFAULT_PORT)
+                }.getOrNull()
+            }
             val legacy = preferences[legacyHistory].orEmpty().mapNotNull { raw ->
                 runCatching {
                     Endpoint(raw.substringBefore(':'), raw.substringAfter(':').toInt())
                 }.getOrNull()
             }
-            val migrated = (legacy + current).distinct().map { endpoint ->
+            val migrated = (legacy + listOfNotNull(current)).distinct().map { endpoint ->
                 SavedDevice(endpoint, "Set-top box", DeviceSource.MANUAL, 0L)
             }
             val combined = sortSavedDevices(decode(preferences[savedDevices].orEmpty()) + migrated)

@@ -9,8 +9,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 
 data class RemoteUiState(
-    val host: String = "10.0.0.10",
-    val port: String = "5555",
+    val host: String = "",
+    val port: String = Endpoint.DEFAULT_PORT.toString(),
     val busy: Boolean = true,
     val diagnostic: String = "Loading saved connection…",
     val theme: String = "Dark",
@@ -74,8 +74,8 @@ class RemoteViewModel(
                 val devices = settings.savedDevices()
                 mutableUi.update {
                     it.copy(
-                        host = saved.host,
-                        port = saved.port.toString(),
+                        host = saved?.host.orEmpty(),
+                        port = (saved?.port ?: Endpoint.DEFAULT_PORT).toString(),
                         diagnostic = "",
                         theme = theme,
                         layout = layout,
@@ -124,8 +124,16 @@ class RemoteViewModel(
 
     fun connect() {
         if (ui.value.busy || status.value.phase == Phase.RECONNECTING) return
+        if (ui.value.host.isBlank()) {
+            val message = "Add your STB IP address in Devices or Settings first."
+            mutableUi.update { it.copy(diagnostic = message) }
+            mutableFeedback.tryEmit(message)
+            return
+        }
         val target = runCatching { endpoint() }.getOrElse { error ->
-            mutableUi.update { it.copy(diagnostic = error.message ?: "Enter a valid IPv4 address and port.") }
+            val message = error.message ?: "Enter a valid IPv4 address and port."
+            mutableUi.update { it.copy(diagnostic = message) }
+            mutableFeedback.tryEmit(message)
             return
         }
         beginConnect(target, DeviceSource.MANUAL, "Manual ADB device")
