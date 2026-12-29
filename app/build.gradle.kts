@@ -1,8 +1,35 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     kotlin("android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// Release signing credentials are kept outside Git via either an untracked
+// keystore.properties file or JIO_REMOTE_* environment variables.
+val signingProps = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.isFile) {
+        file.inputStream().use(::load)
+    }
+}
+
+fun signingValue(propKey: String, envKey: String): String? =
+    signingProps.getProperty(propKey)?.takeIf(String::isNotBlank)
+        ?: System.getenv(envKey)?.takeIf(String::isNotBlank)
+
+val releaseStoreFile = signingValue("storeFile", "JIO_REMOTE_STORE_FILE")
+val releaseStorePassword = signingValue("storePassword", "JIO_REMOTE_STORE_PASSWORD")
+val releaseKeyAlias = signingValue("keyAlias", "JIO_REMOTE_KEY_ALIAS")
+val releaseKeyPassword = signingValue("keyPassword", "JIO_REMOTE_KEY_PASSWORD")
+val hasReleaseSigning = listOf(
+    releaseStoreFile,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword,
+).all { it != null }
+
 android {
     namespace = "in.jioremote.app"
     compileSdk = 35
@@ -13,6 +40,27 @@ android {
         versionCode = 3
         versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(requireNotNull(releaseStoreFile))
+                storePassword = requireNotNull(releaseStorePassword)
+                keyAlias = requireNotNull(releaseKeyAlias)
+                keyPassword = requireNotNull(releaseKeyPassword)
+            }
+        }
+    }
+    buildTypes {
+        release {
+            isDebuggable = false
+            // Code/resource shrinking stays off until R8 output is verified end-to-end on live STB hardware.
+            isMinifyEnabled = false
+            isShrinkResources = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

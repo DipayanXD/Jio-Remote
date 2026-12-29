@@ -1,8 +1,29 @@
+# Local SDK & signing configuration (never commit)
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.p12
+.env
+.env.*
+
+# Build outputs & caches
+build/
+**/build/
 .gradle/
 .kotlin/
-**/build/
-local.properties
 .idea/
 *.iml
+
+# Logs & binaries
+*.log
+*.apk
+*.aab
+
+# Local artifacts & private references
 artifacts/
 design_reference/
+
+# OS metadata
+.DS_Store
+Thumbs.db
