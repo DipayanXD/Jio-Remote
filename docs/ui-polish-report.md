@@ -59,18 +59,14 @@ Final APK: `artifacts/jio-remote-debug.apk` (local build artifact, not committed
 
 ## Screenshots
 
-Before images were captured from the original installed app in this session. After images are from the final installed build. Both use the same phone and light theme. Full-resolution originals are retained; the overview only resizes and labels them.
+Clean, status-bar-cropped screenshots of the final light-theme Clickpad, Touchpad, and Apps views plus the launcher icon are kept under [`../screenshots/`](../screenshots/). Historical before/after comparison images and the Devices sheet capture were omitted from the public repository because they displayed personal LAN IP addresses.
 
-![Clickpad and Touchpad before/after](docs/screenshots/polish-comparison.png)
-
-| View | Before | After |
-| --- | --- | --- |
-| Clickpad | [Before](docs/screenshots/polish-before-clickpad-light.png) | [After](docs/screenshots/polish-after-clickpad-light.png) |
-| Touchpad | [Before](docs/screenshots/polish-before-touchpad-light.png) | [After](docs/screenshots/polish-after-touchpad-light.png) |
-| Apps | [Before](docs/screenshots/polish-before-apps-light.png) | [After](docs/screenshots/polish-after-apps-light.png) |
-| Devices | [Before](docs/screenshots/polish-before-devices-light.png) | [After](docs/screenshots/polish-after-devices-light.png) |
-
-![Launcher icon rendered by Android](docs/screenshots/polish-after-launcher.png)
+| View | Image |
+| --- | --- |
+| Clickpad (Light) | [`screenshots/clickpad-light.png`](../screenshots/clickpad-light.png) |
+| Touchpad (Light) | [`screenshots/touchpad-light.png`](../screenshots/touchpad-light.png) |
+| Apps Sheet | [`screenshots/apps-light.png`](../screenshots/apps-light.png) |
+| Launcher Icon | [`screenshots/launcher-icon.png`](../screenshots/launcher-icon.png) |
 
 Reproduce on the selected phone (keep it unlocked):
 

@@ -191,7 +191,7 @@ resume health check: HOME accepted after ON_STOP/ON_RESUME
 - Size: **17,416,388 bytes**
 - SHA-256: `7051e5eb4682179ce4ffea572688e9ed9f5d59635347c346c154ad30e9621c72`
 - Debug-signed for personal installation, not a release-store package.
-- Screenshots: `docs/screenshots/phase4-*.png` (Phase 3 images retained for comparison).
+- Historical Phase 3 and Phase 4 raw screenshots were omitted from the public repository because they displayed personal LAN IP addresses; clean cropped screenshots are available under `../screenshots/`.
 - Raw evidence under ignored `artifacts/`: `phase4-unit-test.txt`, `phase4-build-lint.txt`, `phase4-device-test.txt`, `phase4-discovery-test.txt`, `phase4-discovery-logcat.txt`, `phase4-management-test.txt`, `phase4-management-logcat.txt`, `phase4-smoke-test.txt`, `phase4-smoke-logcat.txt`, `phase4-stb-protocol.txt`, lint HTML/TXT and test APKs' outputs.
 
 ## 10. Non-goals

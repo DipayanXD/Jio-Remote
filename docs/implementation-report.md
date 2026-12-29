@@ -39,13 +39,7 @@ Transport is unchanged from phase 2: real ADB CNXN/AUTH with `dev.mobile:dadb:2.
 - STB: `10.0.0.10:5555`, model JMSC200A, `ro.adb.secure=1`.
 - The final instrumentation run exercised identity persistence, the backend command sequence and reconnect, both layouts through the real UI, the power dialog, the devices sheet, the apps sheet (including launching Flow Launcher), theme/layout persistence across activity recreation, disconnect, and all disabled states.
 - Commands executed over the app's own network stack: Home, Up, Down, Left, Right, OK/Select, Back, Volume up, Volume down, Play/Pause, Media Previous, Media Next.
-- Screenshots were pulled from the phone and visually compared with the references:
-  - `docs/screenshots/phase3-clickpad-dark.png`
-  - `docs/screenshots/phase3-touchpad-dark.png`
-  - `docs/screenshots/phase3-apps-dark.png`
-  - `docs/screenshots/phase3-devices-dark.png`
-  - `docs/screenshots/phase3-touchpad-light.png`
-  - `docs/screenshots/phase3-clickpad-light.png`
+- Screenshots were pulled from the phone and visually inspected during development (omitted from the public repository because historical captures contained personal LAN IP addresses; clean cropped screenshots matching HEAD live under `../screenshots/`).
 - The dark Clickpad and Touchpad follow the references' rounded key styling and muted gradients; the Touchpad is sized to fill the tested viewport without scrolling. Light mode matches the charcoal-on-pale reference. The sheets are fully opaque at rest; the earlier apparent bleed-through was a screenshot captured during the sheet window fade.
 - Connected touchpad content fits the 361Ã—794 dp viewport without scrolling at the tested density; the column remains scrollable as a fallback on smaller displays.
 
@@ -68,7 +62,7 @@ Debug-signed for personal installation, not a release-store package. Generated b
 - Android 17 local-network permission enforcement applies at target 37; this app targets 35 and uses INTERNET. A future target-37 upgrade requires runtime permission work ([platform documentation](https://developer.android.com/privacy-and-security/local-network-permission)).
 - Long-duration operation, hotspot address changes, process-death scenarios, and other phone/STB models have not been exhaustively tested.
 
-Library selection, license links and reproducible commands are in `README.md` and `THIRD_PARTY_NOTICES.md`.
+Library selection, license links and reproducible commands are in [`README.md`](../README.md) and [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).
 
 ---
 
@@ -87,7 +81,7 @@ Phase 4 (version 0.3.0, `versionCode 3`) supersedes the Phase 3 limits that said
 
 ### Protocol decision
 
-Android TV Remote v2 remains unsupported on this STB. The device exposes no `com.google.android.tv.remote.service` package and listens only on TCP 52235, 5555 and 7547; ports 6466 and 6467 are not open. No v2 pairing UI or fake v2 backend was added. The full matrix is in `PHASE4_DISCOVERY_REPORT.md`.
+Android TV Remote v2 remains unsupported on this STB. The device exposes no `com.google.android.tv.remote.service` package and listens only on TCP 52235, 5555 and 7547; ports 6466 and 6467 are not open. No v2 pairing UI or fake v2 backend was added. The full matrix is in [`discovery-report.md`](discovery-report.md).
 
 ### Verification
 
@@ -98,7 +92,7 @@ Android TV Remote v2 remains unsupported on this STB. The device exposes no `com
 - Discovery-only run: **OK (2 tests) in 12.993 s**. mDNS found `10.0.0.10:5555`; the confirmed `10.0.0.0/24` probe found the same endpoint; v2 and TLS counts were 0.
 - Management/smoke reruns: **OK (3 tests) in 22.108 s**; standalone smoke **OK (2 tests) in 15.945 s**.
 - Hardware session checks: live/disconnected/reconnected health checks, bounded reconnect to Connected, rename/forget through the UI, saved-row connection and a Home command after `ON_STOP`/`ON_RESUME` all passed.
-- Screenshots: `docs/screenshots/phase4-*.png`; Phase 3 screenshots are retained for comparison.
+- Historical Phase 3 and Phase 4 raw screenshots were omitted from the public repository because they displayed personal LAN IP addresses; clean cropped screenshots are available under `../screenshots/`.
 
 ### Artifact
 
